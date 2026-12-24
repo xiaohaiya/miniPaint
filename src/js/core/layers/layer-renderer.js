@@ -25,6 +25,44 @@ class Layers_renderer_class {
 		this.object_ids = new WeakMap();
 		this.object_id_counter = 0;
 		this.is_screen_render = false; //true while main canvas and preview are rendered, not export
+		this.frame_layer_id = null; //layer shown now by animation tool
+	}
+
+	/**
+	 * Returns layers to render when only one layer is shown: frame of animation. Clipped layer is shown without
+	 * clipping, because layer below it is other frame.
+	 *
+	 * @param {object} layer
+	 * @returns {object[]} layer, for group with all its layers
+	 */
+	get_frame_layers(layer) {
+		const frame = layer.composition === "source-atop" ? this.copy_layer(layer, { composition: "source-over" }) : layer;
+		return [frame, ...this.layers.get_group_layers(layer)];
+	}
+
+	/**
+	 * Returns layers of main canvas and preview: all, or one frame while animation is played
+	 *
+	 * @returns {object[]} top layer first
+	 */
+	get_screen_layers() {
+		const frame = this.frame_layer_id != null ? this.layers.get_layer(this.frame_layer_id) : null;
+		return frame != null ? this.get_frame_layers(frame) : this.layers.get_sorted_layers();
+	}
+
+	/**
+	 * Returns copy of layer for render, with other properties
+	 *
+	 * @param {object} layer
+	 * @param {object} changes
+	 * @returns {object}
+	 */
+	copy_layer(layer, changes) {
+		if (layer.type == "image" && this.layers.has_active_mask(layer)) {
+			//caches image with mask on layer itself, not on its copy
+			this.layers.masks.get_image_render_source(layer);
+		}
+		return Object.assign({}, layer, changes);
 	}
 
 	/**
@@ -105,7 +143,7 @@ class Layers_renderer_class {
 			if (clipped.length > 0) {
 				if (layer.composition === "source-atop") {
 					// Only clipped layers are rendered, without layer below them: first one replaces it
-					layer = Object.assign({}, layer, { composition: "source-over" });
+					layer = this.copy_layer(layer, { composition: "source-over" });
 				}
 				this.render_clip_group(ctx, layer, clipped.filter((item) => !shouldSkip || !shouldSkip(item)));
 				i = first;
@@ -680,12 +718,32 @@ class Layers_renderer_class {
 			this.layers.style_renderer.render_styled_clip_group(ctx, layer, clipped);
 			return;
 		}
+		ctx.save();
+		ctx.filter = 'none';
+		ctx.globalAlpha = layer.opacity / 100;
+		ctx.globalCompositeOperation = this.layers.get_composition(layer);
+		if (layer.filters.some((filter) => /shadow$/.test(filter.name))) {
+			//shadow is slow, result is cached
+			this.layers.filter_renderer.render_filtered(ctx, layer, clipped,
+				(target_ctx) => this.draw_clip_group(target_ctx, layer, clipped));
+		}
+		else {
+			//other filters are cached when layer itself is rendered
+			this.draw_clip_group(ctx, layer, clipped);
+		}
+		ctx.restore();
+	}
+
+	/**
+	 * render_clip_group() without cache of shadow and without styles, opacity and composition are already set on ctx
+	 */
+	draw_clip_group(ctx, layer, clipped) {
 		//shadow is around the result, nothing is clipped to it
 		var is_shadow = (name) => /shadow$/.test(name);
 		var shadows = layer.filters.filter((filter) => is_shadow(filter.name));
 		var base = layer;
 		if (shadows.length > 0) {
-			base = Object.assign({}, layer, { filters: layer.filters.filter((filter) => !is_shadow(filter.name)) });
+			base = this.copy_layer(layer, { filters: layer.filters.filter((filter) => !is_shadow(filter.name)) });
 		}
 		//pixels outside of canvas can have visible shadow
 		var margin = this.layers.filter_renderer.get_filters_margin({ filters: shadows }) || 0;
@@ -709,9 +767,6 @@ class Layers_renderer_class {
 
 		ctx.save();
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
-		ctx.filter = 'none';
-		ctx.globalAlpha = layer.opacity / 100;
-		ctx.globalCompositeOperation = this.layers.get_composition(layer);
 		this.layers.filter_renderer.apply_render_filters(ctx, layer, 'render_pre', is_shadow);
 		ctx.drawImage(canvas, -margin, -margin);
 		this.layers.filter_renderer.apply_render_filters(ctx, layer, 'render_post', is_shadow);

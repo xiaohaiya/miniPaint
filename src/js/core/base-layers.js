@@ -252,7 +252,7 @@ class Base_layers_class {
 			this.pre_render();
 
 			//take data
-			var layers_sorted = this.get_sorted_layers();
+			var layers_sorted = this.renderer.get_screen_layers();
 
 			zoomView.apply();
 			this.ctx_overlay.translate(
@@ -316,7 +316,7 @@ class Base_layers_class {
 			}
 		}
 		else if (this.preview_pending && !this.renderer.is_dragging()) {
-			this.render_preview(this.get_sorted_layers());
+			this.render_preview(this.renderer.get_screen_layers());
 		}
 		else {
 			this.Selection.animate();
@@ -1040,26 +1040,18 @@ class Base_layers_class {
 	 */
 	convert_layers_to_canvas(ctx, layer_id = null, is_preview = true) {
 		let layers_sorted = this.get_sorted_layers();
-		let selected = null;
 		if (layer_id != null) {
 			//one layer, for group with all its layers
 			const layer = this.get_layer(layer_id);
 			if (layer == null) {
 				return;
 			}
-			selected = [layer, ...this.get_group_layers(layer)];
-			const siblings = this.get_siblings(layer);
-			layers_sorted = layers_sorted.filter((item) => siblings.includes(item) || selected.includes(item));
+			layers_sorted = this.renderer.get_frame_layers(layer);
 		}
 		this.render_objects(ctx, null, layers_sorted, ()=>{
 			ctx.save();
 		}, (value) => {
-			if (value.visible == false || value.type == null) {
-				return true;
-			}
-			if (selected != null && !selected.includes(value)) {
-				return true;
-			}
+			return value.visible == false || value.type == null;
 		});
 	}
 	/**

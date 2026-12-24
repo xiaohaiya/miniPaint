@@ -106,6 +106,7 @@ class Animation_class extends Base_tools_class {
 
 		//show 1
 		if (frames[this.index] != undefined) {
+			this.Base_layers.renderer.frame_layer_id = frames[this.index].id;
 			this.toggle_layer_visibility_action.layer_id = frames[this.index].id;
 			this.toggle_layer_visibility_action.do();
 		}

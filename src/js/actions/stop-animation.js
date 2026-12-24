@@ -19,6 +19,7 @@ export class Stop_animation_action extends Base_action {
 			return;
 
 		clearInterval(animation_tool.intervalID);
+		app.Layers.renderer.frame_layer_id = null;
 		params.play = false;
 		animation_tool.index = 0;
 		animation_tool.GUI_tools.show_action_attributes();
@@ -42,6 +43,7 @@ export class Stop_animation_action extends Base_action {
 			return;
 
 		clearInterval(animation_tool.intervalID);
+		app.Layers.renderer.frame_layer_id = null;
 		params.play = false;
 		animation_tool.index = 0;
 		animation_tool.GUI_tools.show_action_attributes();
