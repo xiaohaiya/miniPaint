@@ -1042,7 +1042,8 @@ class File_save_class {
 				width: config.WIDTH,
 				height: config.HEIGHT,
 				dither: 'FloydSteinberg-serpentine',
-				workerScript: './src/js/libs/gifjs/gif.worker.js',
+				//not in bundle, version is needed to not get old file from browser cache
+				workerScript: './src/js/libs/gifjs/gif.worker.js?v=' + VERSION,
 			};
 			if (config.TRANSPARENCY == true) {
 				gif_settings.transparent = 'rgba(0,0,0,0)';
