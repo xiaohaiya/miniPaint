@@ -211,11 +211,7 @@ class Layer_style_renderer_class {
 	 * @param {object[]} clipped top first
 	 */
 	render_styled_clip_group(ctx, layer, clipped) {
-		if (layer.type == "image" && this.layers.has_active_mask(layer)) {
-			//caches image with mask on layer itself, not on its copy
-			this.layers.masks.get_image_render_source(layer);
-		}
-		var base = Object.assign({}, layer, {
+		var base = this.layers.renderer.copy_layer(layer, {
 			styles: null,
 			opacity: 100,
 			composition: "source-over",
@@ -226,8 +222,7 @@ class Layer_style_renderer_class {
 		ctx.globalCompositeOperation = this.layers.get_composition(layer);
 		this.layers.filter_renderer.render_filtered(ctx, layer, clipped, (target_ctx) => {
 			this.render_styled(target_ctx, layer, (styled_ctx) => {
-				//saved state is restored and saved again during render, one stays at the end
-				this.layers.renderer.render_items(styled_ctx, null, [...clipped, base], () => styled_ctx.save());
+				this.layers.renderer.render_items(styled_ctx, [...clipped, base], () => styled_ctx.save());
 				styled_ctx.restore();
 			}, true);
 		});
