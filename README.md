@@ -8,7 +8,7 @@ Everything happens on your computer. Images are never uploaded to a server, and 
 
 **Open the editor: https://viliusle.github.io/miniPaint/**
 
-[![miniPaint online image editor with layers, tools and effects panels](https://raw.githubusercontent.com/viliusle/miniPaint/master/images/preview-v2.gif)](https://viliusle.github.io/miniPaint/)
+[![miniPaint online image editor with layers, tools and effects panels](https://raw.githubusercontent.com/viliusle/miniPaint/master/images/preview-v3.gif)](https://viliusle.github.io/miniPaint/)
 (generated using miniPaint)
 
 ## What you can do
