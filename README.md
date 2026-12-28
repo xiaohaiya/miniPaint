@@ -25,8 +25,9 @@ Everything happens on your computer. Images are never uploaded to a server, and 
 
 Version 5 is the biggest update in miniPaint's history: much of the editor has been rewritten.
 
-- **Non-destructive editing**: layer masks, adjustment layers (Levels, Curves, Hue/Saturation, Exposure, Color Balance),
-  clipping, layer groups with their own blend mode and opacity.
+- **Non-destructive editing**: layer masks, adjustment layers (Levels, Curves, Brightness/Contrast, Exposure, Vibrance,
+  Hue/Saturation, Color Balance, Black and White, Channel Mixer, Selective Color, Gradient Map, LUT files), clipping, 
+  layer groups with their own blend mode and opacity.
 - **Layer styles**: drop shadow, inner shadow, outer and inner glow, bevel and emboss, stroke, color and gradient 
   overlay, copy and paste of styles.
 - **Real selections**: rectangle, ellipse, lasso, polygonal lasso, magic wand, color range, select subject (AI), with 
@@ -47,6 +48,7 @@ Version 5 is the biggest update in miniPaint's history: much of the editor has b
 
 **Files**: open images, directories, URLs, data URLs, webcam, drag and drop, paste (Ctrl+V), Photoshop files (PSD open 
 and save, with layers), save to the same file (Ctrl+S, in browsers with File System Access API), quick save/load, 
+autosave and recovery of unsaved work (File > Recover Unsaved Work), 
 export to PNG, JPG, AVIF, WEBP, BMP, TIFF, animated GIF, JSON (layers data), print. Free image search.
 
 **Edit**: undo/redo with history panel, cut, copy, paste, fill.

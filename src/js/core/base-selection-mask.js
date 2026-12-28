@@ -433,6 +433,7 @@ class Base_selection_mask_class {
 	 * @param {object} [options.point] {x, y} document pixel
 	 * @param {boolean} [options.contiguous] only area connected to options.point
 	 * @param {int} [options.tolerance] 0-255
+	 * @param {int} [options.fuzziness] 0-255, soft falloff above tolerance, not for contiguous
 	 * @param {boolean} [options.all_layers] sample all visible layers, otherwise active layer
 	 * @param {boolean} [options.anti_aliasing]
 	 * @param {string} [options.mode]
@@ -454,7 +455,7 @@ class Base_selection_mask_class {
 			}
 		}
 		var shape = Mask.from_color(pixels, config.WIDTH, config.HEIGHT, color, options.tolerance || 0,
-			options.contiguous && point ? point : null);
+			options.contiguous && point ? point : null, options.fuzziness || 0);
 		if (options.anti_aliasing) {
 			shape = Mask.soften(shape, config.WIDTH, config.HEIGHT);
 		}
@@ -586,9 +587,12 @@ class Base_selection_mask_class {
 		for (var layer of layers) {
 			if (layer.visible === false || layer.type == null) continue;
 			ctx.save();
-			ctx.globalAlpha = layer === quick_mask ? 1 : layer.opacity / 100;
-			ctx.globalCompositeOperation = layer === quick_mask ? 'source-over' : app.Layers.get_composition(layer);
-			app.Layers.render_object(ctx, layer);
+			if (layer === quick_mask) {
+				app.Layers.render_object(ctx, layer);
+			}
+			else {
+				app.Layers.render_composed(ctx, layer);
+			}
 			ctx.restore();
 		}
 		var pixels = ctx.getImageData(0, 0, width, height).data;

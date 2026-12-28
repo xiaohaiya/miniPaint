@@ -53,8 +53,11 @@ Spec files:
   changes transform the mask, JSON save/open, duplicate, merge, render cache. Document state of all tests
   includes layer masks.
 - **adjustment.spec.js** - adjustment layers: formulas, WebGL result against CPU reference for every kind and blend mode,
-  dialogs with live preview and one history step, masks, clipping to layer below, merge, flatten, render cache, JSON.
+  dialogs with live preview and one history step, masks, clipping to layer below, merge, flatten, render cache, JSON,
+  LUT files (.cube).
   Also Image > Levels / Curves on pixels of a layer, and their live histogram.
+- **blend-modes.spec.js** - blend modes that canvas does not have (Linear burn, Divide...): layers, groups, clipping and
+  styles against per-pixel reference, render cache, dialog, merge.
 - **retouch.spec.js** - healing brush, dodge / burn, smudge: pixel math, rotated and resized layers, automatic and sampled source.
 - **transform.spec.js** - free transform: geometry, WebGL result against CPU reference, all modes with mouse and keyboard,
   preview equals result, layer mask and style, pending changes are applied by other tools, layers, menu items and shortcuts,
@@ -76,6 +79,8 @@ Spec files:
 - **file.spec.js** - file of document: Save writes to the opened file, Save As, unsaved changes (title, question on exit),
   questions before something is lost, errors, download in browsers without file access, drop and paste. Browser file dialogs
   are replaced with files in private storage of browser; all other tests run without them (`open_app`), so files are downloaded.
+- **autosave.spec.js** - documents saved in browser (IndexedDB): Quick Save / Quick Load, autosave, restoring after tab was closed,
+  several tabs, full storage.
 - **sample.spec.js** - sample document (Help > Open Sample Image, `images/sample.json`) and JSON saved by version 4.7.1
   (`fixtures/legacy-4.7.1.json`): opened without errors, old layer types migrated, JSON save + open keeps them exactly.
 - **embed.spec.js** - API for pages that show miniPaint in iframe (`window.miniPaint`), with values created in the parent page, and
