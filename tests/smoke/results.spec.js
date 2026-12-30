@@ -195,6 +195,104 @@ test('resize: active layer enlarges canvas if it is the only layer and fills it,
 	expect(report.errors).toEqual([]);
 });
 
+test('resize: stretched layer enlarges canvas after crop', async ({ page }) => {
+	const report = await setup(page, []);
+	const before = await h.wait_idle(page);
+	//crop area does not match pixels of layer, so layer goes over the edges of document
+	for (const scale of [3, 4, 10]) {
+		const sizes = await page.evaluate(async (scale) => {
+			const config = window.AppConfig;
+			const canvas = document.createElement('canvas');
+			canvas.width = Math.ceil(400 / scale);
+			canvas.height = 300 / scale;
+			Object.assign(config.layer, { link: canvas, width: 400, height: 300, width_original: canvas.width,
+				height_original: canvas.height });
+			window.Layers.invalidate_render_cache();
+			const gui_tools = window.Layers.Base_gui.GUI_tools;
+			await gui_tools.activate_tool('crop');
+			const crop = gui_tools.tools_modules.crop.object;
+			Object.assign(crop.selection, { x: 46, y: 35, width: 152, height: 113 });
+			await crop.on_params_update();
+			const is_over = config.layer.x < -1 || config.layer.y < -1;
+			await window.Layers.Base_gui.modules['image/resize'].do_resize({ width: '', height: '', width_percent: 200,
+				height_percent: '', mode: 'Basic', layers: 'Active' });
+			return [is_over, config.WIDTH, config.HEIGHT];
+		}, scale);
+		expect(sizes, 'scale ' + scale).toEqual([true, 304, 226]);
+		await h.wait_idle(page);
+		await page.evaluate(async () => {
+			await window.State.undo_action();
+			await window.State.undo_action();
+		});
+		const after = await h.wait_idle(page);
+		expect([after.document.width, after.document.height]).toEqual([before.document.width, before.document.height]);
+	}
+	expect(report.errors).toEqual([]);
+});
+
+test('crop: stretched layer still covers whole crop area', async ({ page }) => {
+	//4 colored parts, borders between them are inside of crop area
+	const report = await setup(page, [{ width: 40, height: 30, draw: `ctx.fillStyle = '#ff0000'; ctx.fillRect(0, 0, 40, 30);
+		ctx.fillStyle = '#00ff00'; ctx.fillRect(12, 0, 28, 10);
+		ctx.fillStyle = '#0000ff'; ctx.fillRect(0, 10, 12, 20);` }]);
+	const get_document = (x, y, width, height) => page.evaluate(([x, y, width, height]) => {
+		const canvas = document.createElement('canvas');
+		canvas.width = window.AppConfig.WIDTH;
+		canvas.height = window.AppConfig.HEIGHT;
+		const ctx = canvas.getContext('2d');
+		window.Layers.convert_layers_to_canvas(ctx, null, false);
+		return [...ctx.getImageData(x, y, width, height).data];
+	}, [x, y, width, height]);
+
+	//enlarged 10 times, and made smaller
+	for (const [width, height] of [[400, 300], [30, 20]]) {
+		await page.evaluate(([width, height]) => {
+			Object.assign(window.AppConfig.layer, { width, height });
+			window.Layers.invalidate_render_cache();
+			window.AppConfig.need_render = true;
+		}, [width, height]);
+		const before = await h.wait_idle(page);
+		//crop area does not match pixels of layer
+		const area = width == 400 ? [45, 35, 152, 113] : [4, 3, 17, 13];
+		const expected = await get_document(...area);
+		await page.evaluate(async ([x, y, width, height]) => {
+			const gui_tools = window.Layers.Base_gui.GUI_tools;
+			await gui_tools.activate_tool('crop');
+			const crop = gui_tools.tools_modules.crop.object;
+			Object.assign(crop.selection, { x, y, width, height });
+			await crop.on_params_update();
+		}, area);
+		const after = await h.wait_idle(page);
+		expect([after.document.width, after.document.height]).toEqual(area.slice(2));
+
+		const result = await get_document(0, 0, area[2], area[3]);
+		const difference = expected.reduce((max, value, i) => Math.max(max, Math.abs(value - result[i])), 0);
+		expect(difference, width + 'x' + height).toBeLessThanOrEqual(3);
+		await h.check_undo_redo(page, before, after);
+		await page.evaluate(() => window.State.undo_action());
+		await h.wait_idle(page);
+	}
+	expect(report.errors).toEqual([]);
+});
+
+test('crop: layer outside of crop area is only moved', async ({ page }) => {
+	const report = await setup(page, [{ x: 300, y: 20, width: 50, height: 40, draw: `ctx.fillStyle = '#ff0000';
+		ctx.fillRect(0, 0, 50, 40);` }]);
+	const before = await h.wait_idle(page);
+	const layer = await page.evaluate(async () => {
+		const gui_tools = window.Layers.Base_gui.GUI_tools;
+		await gui_tools.activate_tool('crop');
+		const crop = gui_tools.tools_modules.crop.object;
+		Object.assign(crop.selection, { x: 10, y: 5, width: 200, height: 100 });
+		await crop.on_params_update();
+		const { x, y, width, height, link } = window.AppConfig.layer;
+		return [x, y, width, height, link.width, link.height];
+	});
+	expect(layer).toEqual([290, 15, 50, 40, 50, 40]);
+	await h.check_undo_redo(page, before, await h.wait_idle(page));
+	expect(report.errors).toEqual([]);
+});
+
 test('resize: active vector layer', async ({ page }) => {
 	await setup(page, []);
 	const size = await page.evaluate(async () => {
