@@ -79,6 +79,12 @@ Spec files:
 - **file.spec.js** - file of document: Save writes to the opened file, Save As, unsaved changes (title, question on exit),
   questions before something is lost, errors, download in browsers without file access, drop and paste. Browser file dialogs
   are replaced with files in private storage of browser; all other tests run without them (`open_app`), so files are downloaded.
+- **batch.spec.js** - File > Batch Process: size, type, transparency and names of files, ZIP (read by its directory, with CRC), folder,
+  broken files, cancel, recorded actions (same result as in opened document, failed steps), PSD and JSON, current document and
+  settings do not change.
+- **actions.spec.js** - recorded actions: every command of `COMMANDS` in `core/base-actions.js` is recorded, played on new document and
+  gives the same document, with undo/redo. Undo and cancel while recording, not recorded changes, units, failed step, wrong files,
+  settings of adjustments and styles, LUT, selected layers, crop in document of other size. AI commands are in ai.spec.js.
 - **autosave.spec.js** - documents saved in browser (IndexedDB): Quick Save / Quick Load, autosave, restoring after tab was closed,
   several tabs, full storage.
 - **sample.spec.js** - sample document (Help > Open Sample Image, `images/sample.json`) and JSON saved by version 4.7.1
@@ -91,12 +97,14 @@ Spec files:
   Help > Keyboard Shortcuts), History panel, panels (collapse, order, floating, hidden, width, remembered layout), preview (proportions, navigation, zoom), status bar, themes.
 - **colors.spec.js** - colors panel and color picker dialog: hex input, alpha, exact slider values, swatches, recent colors.
 - **ai.spec.js** - remove background, select subject (with a tiny model made in the test, nothing is downloaded), AI upscale with the
-  real model: masks, selection, moved and rotated layers, download errors, cancel, changes while running, CPU without WebGPU.
+  real model: masks, selection, moved and rotated layers, download errors, cancel, changes while running, CPU without WebGPU,
+  recorded actions and batch with AI. Object Select tool: clicks, corrections with Shift and Alt, modes.
 - **filters.spec.js** - effects running in workers equal the main thread result exactly, also with a selection
   (only selected part is computed).
 - **results.spec.js** - exact results of older tools and modules: fill (colors, contiguous, layers bigger than document, rotated,
   selection), Image > Resize (size and position of every layer), Valencia, Auto Adjust Colors,
   Decrease Color Depth, Histogram, Color to Alpha, Bulge / Pinch.
+- **gradient.spec.js** - Gradient tool: layers of older versions look the same, styles, editor of colors, undo, wrong data.
 - **pen.spec.js** - Pen tool: drawing, undo of each point, editing of points and handles, path to selection, resize, transform, JSON.
 - **shapes.spec.js** - shape tools: place of layer after drag, Ctrl key, dragging points of polygon and bezier curve.
 - **effect-area.spec.js** - effects process only the selection: same result there as from the whole layer, other pixels

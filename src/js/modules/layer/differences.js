@@ -2,7 +2,7 @@ import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
 import Dialog_class from './../../libs/popup.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 class Layer_differences_class {
 
@@ -14,7 +14,7 @@ class Layer_differences_class {
 	differences() {
 		var _this = this;
 		if (this.Base_layers.find_previous(config.layer.id) == null) {
-			alertify.error('There are no layers behind.');
+			notify.error('There are no layers behind.');
 			return false;
 		}
 
@@ -29,7 +29,7 @@ class Layer_differences_class {
 				_this.calc_differences(params.sensitivity, canvas_preview, w, h);
 			},
 			on_finish: function (params) {
-				_this.calc_differences(params.sensitivity);
+				return _this.calc_differences(params.sensitivity);
 			},
 		};
 		this.POP.show(settings);
@@ -79,13 +79,14 @@ class Layer_differences_class {
 		ctx.putImageData(img3, 0, 0);
 
 		//show
+		var result;
 		if (canvas_preview == undefined) {
 			//main
 			var params = [];
 			params.type = 'image';
 			params.name = 'Differences';
 			params.data = canvas;
-			app.State.do_action(
+			result = app.State.do_action(
 				new app.Actions.Insert_layer_action(params)
 			);
 		}
@@ -99,6 +100,7 @@ class Layer_differences_class {
 
 		canvas.width = 1;
 		canvas.height = 1;
+		return result;
 	}
 
 }

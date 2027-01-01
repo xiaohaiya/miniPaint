@@ -3,11 +3,12 @@ import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
 import Dialog_class from './../../libs/popup.js';
 import {
-	STYLE_TITLES, STROKE_POSITIONS, GLOW_SOURCES, BEVEL_STYLES, BEVEL_DIRECTIONS, GRADIENT_STYLES, get_default_style,
-	get_valid_styles,
+	STYLE_TITLES, STROKE_POSITIONS, GLOW_SOURCES, BEVEL_STYLES, BEVEL_DIRECTIONS, get_default_style,
+	get_valid_styles, get_value_limits,
 } from './../../libs/layer-styles.js';
+import { GRADIENT_STYLES } from './../../libs/gradient.js';
 import { BLEND_MODES } from './../../libs/adjustments.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 //titles of values in dialog
 const VALUE_TITLES = {
@@ -108,11 +109,11 @@ class Layer_style_class {
 	copy() {
 		var styles = get_valid_styles(config.layer ? config.layer.styles : null);
 		if (styles == null) {
-			alertify.error('Layer has no styles.');
+			notify.error('Layer has no styles.');
 			return;
 		}
 		clipboard = styles;
-		alertify.success('Layer style copied.');
+		notify.success('Layer style copied.');
 	}
 
 	/**
@@ -120,12 +121,12 @@ class Layer_style_class {
 	 */
 	paste() {
 		if (clipboard == null) {
-			alertify.error('Copy layer style first.');
+			notify.error('Copy layer style first.');
 			return;
 		}
 		var layers = this.get_target_layers();
 		if (layers.length == 0) {
-			alertify.error('Layer can not have styles.');
+			notify.error('Layer can not have styles.');
 			return;
 		}
 		return this.save_layers(layers.map((layer) => [layer.id, JSON.parse(JSON.stringify(clipboard))]), 'Paste Layer Style');
@@ -138,7 +139,7 @@ class Layer_style_class {
 		this.close_dialog();
 		var layers = this.get_target_layers().filter((layer) => layer.styles != null);
 		if (layers.length == 0) {
-			alertify.error('Layer has no styles.');
+			notify.error('Layer has no styles.');
 			return;
 		}
 		return this.save_layers(layers.map((layer) => [layer.id, null]), 'Clear Layer Style');
@@ -215,11 +216,11 @@ class Layer_style_class {
 	edit(type) {
 		var layer = config.layer;
 		if (this.Base_layers.is_adjustment(layer)) {
-			alertify.error('Adjustment layer can not have styles.');
+			notify.error('Adjustment layer can not have styles.');
 			return;
 		}
 		if (layer.type == null) {
-			alertify.error('Layer is empty.');
+			notify.error('Layer is empty.');
 			return;
 		}
 		this.close_dialog();
@@ -255,6 +256,7 @@ class Layer_style_class {
 			live: true,
 			params: this.get_params(type, values),
 			on_load: (params) => {
+				opened = { layer_id: layer_id, close: () => this.POP.hide(false) };
 				set_styles(get_styles(params));
 			},
 			on_change: (params) => {
@@ -267,7 +269,7 @@ class Layer_style_class {
 					|| (old_style && JSON.stringify(styles) == JSON.stringify(original))) {
 					return;
 				}
-				this.save(layer_id, styles, (old_style ? 'Edit ' : 'Add ') + STYLE_TITLES[type]);
+				return this.save(layer_id, styles, (old_style ? 'Edit ' : 'Add ') + STYLE_TITLES[type]);
 			},
 			on_close: () => {
 				opened = null;
@@ -277,7 +279,6 @@ class Layer_style_class {
 				}
 			},
 		});
-		opened = { layer_id: layer_id, close: () => this.POP.hide(false) };
 	}
 
 	/**
@@ -330,7 +331,9 @@ class Layer_style_class {
 				result.type = 'color';
 			}
 			else if (Array.isArray(range)) {
-				result.range = [Math.min(range[0], value), Math.max(range[1], value)];
+				//recorded action can have bigger value, if document of its layer was resized
+				result.range = app.Recorder.is_playing() ? get_value_limits(type, name)
+					: [Math.min(range[0], value), Math.max(range[1], value)];
 				//resized with document
 				result.step = Number.isInteger(value) ? 1 : 0.1;
 			}

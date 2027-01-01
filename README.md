@@ -19,6 +19,8 @@ Everything happens on your computer. Images are never uploaded to a server, and 
 - **Remove objects** from photos
 - **Resize, crop and rotate** images
 - **Convert images** to PNG, JPG, WEBP, AVIF, BMP or TIFF
+- **Resize, convert and play recorded actions on many images at once** (File > Batch Process)
+- **Record steps and play them again** on other images (Tools > Record Action)
 - **Add text, shapes and effects** to photos
 
 ## miniPaint 5
@@ -30,13 +32,13 @@ Version 5 is the biggest update in miniPaint's history: much of the editor has b
   layer groups with their own blend mode and opacity.
 - **Layer styles**: drop shadow, inner shadow, outer and inner glow, bevel and emboss, stroke, color and gradient 
   overlay, copy and paste of styles.
-- **Real selections**: rectangle, ellipse, lasso, polygonal lasso, magic wand, color range, select subject (AI), with 
+- **Real selections**: rectangle, ellipse, lasso, polygonal lasso, magic wand, object select (AI), color range, select subject (AI), with 
   add / subtract / intersect, feather, border, smooth, expand, contract and quick mask. Every tool and filter respects 
   the selection.
-- **AI that runs locally**: remove background, select subject, AI upscale (x4) and AI object removal. No uploads, 
+- **AI that runs locally**: remove background, select subject or any clicked object, AI upscale (x4) and AI object removal. No uploads, 
   WebGPU when available.
 - **Professional tools**: brush engine with hardness, spacing, smoothing, presets and pen pressure; healing brush, 
-  dodge/burn, smudge, gradient; free transform with perspective and warp.
+  dodge/burn, smudge, gradient with many colors; free transform with perspective and warp.
 - **Photoshop files**: open and save PSD with layers.
 - **New workspace**: dark theme, dockable and floating panels, history panel, rulers and draggable guides, customizable 
   shortcuts, multi-layer selection with align and distribute.
@@ -49,11 +51,11 @@ Version 5 is the biggest update in miniPaint's history: much of the editor has b
 **Files**: open images, directories, URLs, data URLs, webcam, drag and drop, paste (Ctrl+V), Photoshop files (PSD open 
 and save, with layers), save to the same file (Ctrl+S, in browsers with File System Access API), quick save/load, 
 autosave and recovery of unsaved work (File > Recover Unsaved Work), 
-export to PNG, JPG, AVIF, WEBP, BMP, TIFF, animated GIF, JSON (layers data), print. Free image search.
+export to PNG, JPG, AVIF, WEBP, BMP, TIFF, animated GIF, JSON (layers data), print. Batch resize, convert and recorded actions, to a folder or ZIP. Free image search.
 
 **Edit**: undo/redo with history panel, cut, copy, paste, fill.
 
-**Select**: rectangle, ellipse, lasso, polygonal lasso, magic wand, color range, subject (AI), path to selection, invert, border, smooth, 
+**Select**: rectangle, ellipse, lasso, polygonal lasso, magic wand, object select (AI), color range, subject (AI), path to selection, invert, border, smooth, 
 feather, expand, contract, quick mask.
 
 **Image**: information, EXIF, canvas size, trim, resize (Lanczos, basic), AI upscale, rotate, free transform, skew,
@@ -136,7 +138,7 @@ More: [Wiki > Build instructions](https://github.com/viliusle/miniPaint/wiki/Bui
 </a>
 
 ## License
-MIT License. AI models have their own licenses, see `src/js/libs/ai/models.js`.
+MIT License. Licenses of third party code are in `THIRD-PARTY-LICENSES.txt`. AI models have their own licenses, see `src/js/libs/ai/models.js`.
 
 ## Support
 Please use the GitHub issues for support, feature requests and bug reports, or contact us by sending an email to 

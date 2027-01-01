@@ -230,6 +230,18 @@ config.TOOLS = [
 		on_leave: 'on_leave',
 	},
 	{
+		name: 'object_select',
+		title: 'Object Select',
+		attributes: {
+			sample_all_layers: false,
+			mode: {
+				value: 'Replace',
+				values: ['Replace', 'Add', 'Subtract', 'Intersect'],
+			},
+		},
+		on_leave: 'on_leave',
+	},
+	{
 		name: 'brush',
 		on_update: 'on_params_update',
 		attributes: {
@@ -590,11 +602,21 @@ config.TOOLS = [
 	{
 		name: 'gradient',
 		attributes: {
-			color_1: '#008000',
-			color_2: '#ffffff',
-			alpha: 0,
-			radial: false,
-			radial_power: 50,
+			stops: {
+				type: 'gradient',
+				value: [[0, '#008000', 100], [1, '#ffffff', 0]],
+			},
+			style: {
+				value: 'linear',
+				values: ['linear', 'radial', 'angle', 'reflected', 'diamond'],
+				titles: { linear: 'Linear', radial: 'Radial', angle: 'Angle', reflected: 'Reflected', diamond: 'Diamond' },
+			},
+			reverse: false,
+			radial_power: {
+				value: 50,
+				min: 0,
+				max: 99,
+			},
 		},
 	},
 	{

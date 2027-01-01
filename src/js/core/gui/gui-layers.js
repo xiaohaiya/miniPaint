@@ -12,7 +12,6 @@ import Effects_browser_class from './../../modules/effects/browser.js';
 import Layer_duplicate_class from './../../modules/layer/duplicate.js';
 import Layer_raster_class from './../../modules/layer/raster.js';
 import Layer_mask_class from './../../modules/layer/mask.js';
-import Layer_adjustment_class from './../../modules/layer/adjustment.js';
 import Layer_group_class from './../../modules/layer/group.js';
 import Layer_style_class from './../../modules/layer/style.js';
 import Layer_lock_class from './../../modules/layer/lock.js';
@@ -67,7 +66,6 @@ class GUI_layers_class {
 		this.Layer_duplicate = new Layer_duplicate_class();
 		this.Layer_raster = new Layer_raster_class();
 		this.Layer_mask = new Layer_mask_class();
-		this.Layer_adjustment = new Layer_adjustment_class();
 		this.Layer_group = new Layer_group_class();
 		this.Layer_style = new Layer_style_class();
 		this.Layer_lock = new Layer_lock_class();
@@ -141,7 +139,7 @@ class GUI_layers_class {
 				var adjustment_id = parseInt(target.dataset.id);
 				var activate = adjustment_id == config.layer.id ? Promise.resolve()
 					: app.State.do_action(new app.Actions.Select_layer_action(adjustment_id));
-				activate.then(() => _this.Layer_adjustment.edit());
+				activate.then(() => app.Recorder.run_command('layer/adjustment.edit'));
 			}
 			else if (target.id == 'layer_mask') {
 				//layer mask: click - edit mask or pixels, Shift+click - disable / enable
@@ -153,6 +151,7 @@ class GUI_layers_class {
 						_this.Layer_mask.toggle_enabled();
 					}
 					else if (!event.altKey) {
+						app.Recorder.warn_not_recorded();
 						_this.Base_layers.set_mask_edit(layer_id, !_this.Base_layers.is_mask_edit(config.layer));
 					}
 				});
@@ -201,6 +200,7 @@ class GUI_layers_class {
 				if (target.dataset.id == config.layer.id) {
 					if (_this.Base_layers.is_mask_edit(config.layer)) {
 						//click on layer name: edit pixels instead of mask
+						app.Recorder.warn_not_recorded();
 						_this.Base_layers.set_mask_edit(config.layer.id, false);
 					}
 					return;
@@ -218,7 +218,7 @@ class GUI_layers_class {
 				var style_layer_id = parseInt(target.dataset.pid);
 				var select_layer = style_layer_id == config.layer.id ? Promise.resolve()
 					: app.State.do_action(new app.Actions.Select_layer_action(style_layer_id));
-				select_layer.then(() => _this.Layer_style.edit(target.dataset.style));
+				select_layer.then(() => app.Recorder.run_command('layer/style.' + target.dataset.style));
 			}
 			else if (target.id == 'delete_filter') {
 				//delete filter

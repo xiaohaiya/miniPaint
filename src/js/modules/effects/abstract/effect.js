@@ -4,7 +4,7 @@ import glfx from './../../../libs/glfx.js';
 import ImageFilters from './../../../libs/imagefilters.js';
 import { apply_effect_to_layer, apply_pixel_effect_to_layer } from './../../../libs/filters/effect-area.js';
 import { apply_filter_to_layer } from './../../../libs/filters/filters.js';
-import alertify from './../../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../../libs/notify.js';
 
 /**
  * Base classes of effects that change pixels of layer (effects that are layer filters extend css.js):
@@ -45,7 +45,7 @@ class Base_effect_class {
 			return;
 		}
 		if (!app.Layers.has_pixels()) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
 		var params = this.get_dialog_params();
@@ -58,10 +58,24 @@ class Base_effect_class {
 			effects: true,
 			params: params,
 			on_change: (params, ctx, width, height, canvas) => this.preview(params, ctx, width, height, canvas),
-			on_finish: (params) => {
-				this.save(params);
-			},
+			on_finish: (params) => this.save(params),
+			on_record: (params) => this.get_recorded_params(params),
+			on_play: (params) => this.get_played_params(params),
 		});
+	}
+
+	/**
+	 * returns params that are saved in recorded action, override if they depend on size of image
+	 */
+	get_recorded_params(params) {
+		return params;
+	}
+
+	/**
+	 * returns dialog params from recorded ones, opposite of get_recorded_params()
+	 */
+	get_played_params(params) {
+		return params;
 	}
 
 	/**

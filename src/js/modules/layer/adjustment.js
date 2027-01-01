@@ -2,13 +2,14 @@ import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
 import Dialog_class from './../../libs/popup.js';
+import { Gradient_editor, get_gradient_canvas } from './../../core/components/gradient-editor.js';
 import Layer_mask_class, { NO_POSITION } from './mask.js';
 import { get_default_data, curve_function, get_auto_levels, compile_adjustment, apply_adjustment, HUE_RANGES,
-	hue_range_weight, get_gradient_colors, get_valid_stops, parse_hex } from './../../libs/adjustments.js';
+	hue_range_weight, get_valid_stops, parse_hex } from './../../libs/adjustments.js';
 import { parse_cube } from './../../libs/cube-lut.js';
 import { rgb_to_hsl, hsl_to_rgb } from './../../libs/hsl.js';
 import { Live_histogram, CHANNEL_TITLES, CHANNEL_COLORS } from './../../libs/live-histogram.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 const TITLES = {
 	levels: 'Levels',
@@ -57,10 +58,6 @@ const CURVE_PADDING = 8;
 const CURVE_SIZE = 256 + CURVE_PADDING * 2;
 const POINT_DISTANCE = 10;
 
-//gradient editor: gradient is 256 px wide, with padding on each side, markers of colors are below it
-const GRADIENT_HEIGHT = 24;
-const GRADIENT_MARKER = 14;
-
 /**
  * Layer > Adjustment Layer: layers that change colors of everything below them, without changing pixels (see
  * libs/adjustments.js). Dialog shows result on canvas while values are changed.
@@ -73,52 +70,52 @@ class Layer_adjustment_class {
 		this.Layer_mask = new Layer_mask_class();
 	}
 
-	levels() {
-		return this.add('levels');
+	levels(parameter, params) {
+		return this.add('levels', params);
 	}
 
-	curves() {
-		return this.add('curves');
+	curves(parameter, params) {
+		return this.add('curves', params);
 	}
 
-	hue_saturation() {
-		return this.add('hue_saturation');
+	hue_saturation(parameter, params) {
+		return this.add('hue_saturation', params);
 	}
 
-	exposure() {
-		return this.add('exposure');
+	exposure(parameter, params) {
+		return this.add('exposure', params);
 	}
 
-	color_balance() {
-		return this.add('color_balance');
+	color_balance(parameter, params) {
+		return this.add('color_balance', params);
 	}
 
-	brightness_contrast() {
-		return this.add('brightness_contrast');
+	brightness_contrast(parameter, params) {
+		return this.add('brightness_contrast', params);
 	}
 
-	vibrance() {
-		return this.add('vibrance');
+	vibrance(parameter, params) {
+		return this.add('vibrance', params);
 	}
 
-	black_white() {
-		return this.add('black_white');
+	black_white(parameter, params) {
+		return this.add('black_white', params);
 	}
 
-	channel_mixer() {
-		return this.add('channel_mixer');
+	channel_mixer(parameter, params) {
+		return this.add('channel_mixer', params);
 	}
 
-	selective_color() {
-		return this.add('selective_color');
+	selective_color(parameter, params) {
+		return this.add('selective_color', params);
 	}
 
-	gradient_map() {
-		return this.add('gradient_map');
+	gradient_map(parameter, params) {
+		return this.add('gradient_map', params);
 	}
 
-	color_lookup() {
-		return this.add('color_lookup');
+	color_lookup(parameter, params) {
+		return this.add('color_lookup', params);
 	}
 
 	/**
@@ -126,12 +123,17 @@ class Layer_adjustment_class {
 	 * from selection.
 	 *
 	 * @param {string} kind
+	 * @param {object} [params] values of recorded action, then dialog is not shown
+	 * @param {object} [params.data]
+	 * @returns {Promise<object>} result of State.do_action()
 	 */
-	async add(kind) {
+	async add(kind, params) {
+		//layer is added first, dialog is shown later
+		var show_dialog = app.Recorder.keep_command((layer) => this.show_dialog(layer, true));
 		var settings = {
 			type: 'adjustment',
 			name: TITLES[kind] + ' #' + this.Base_layers.auto_increment,
-			data: get_default_data(kind),
+			data: params?.data ? JSON.parse(JSON.stringify(params.data)) : get_default_data(kind),
 			color: null,
 			...NO_POSITION,
 		};
@@ -146,9 +148,10 @@ class Layer_adjustment_class {
 		var result = await app.State.do_action(
 			new app.Actions.Bundle_action('new_adjustment_layer', 'New Adjustment Layer', actions)
 		);
-		if (result.status == 'completed') {
-			this.show_dialog(config.layer, true);
+		if (result.status == 'completed' && !app.Recorder.is_playing()) {
+			show_dialog(config.layer);
 		}
+		return result;
 	}
 
 	/**
@@ -156,7 +159,7 @@ class Layer_adjustment_class {
 	 */
 	get_layer() {
 		if (!this.Base_layers.is_adjustment(config.layer)) {
-			alertify.error('Active layer is not adjustment layer.');
+			notify.error('Active layer is not adjustment layer.');
 			return null;
 		}
 		return config.layer;
@@ -211,7 +214,12 @@ class Layer_adjustment_class {
 				if (restore() == null || JSON.stringify(original) == JSON.stringify(data)) {
 					return;
 				}
-				app.State.do_action(
+				if (data.kind != original.kind) {
+					//recorded action
+					notify.error('Active layer is other type of adjustment layer.');
+					return;
+				}
+				return app.State.do_action(
 					new app.Actions.Bundle_action('edit_adjustment_layer', 'Edit Adjustment Layer', [
 						new app.Actions.Update_layer_action(layer_id, { data: data }),
 					]),
@@ -246,7 +254,7 @@ class Layer_adjustment_class {
 	 *     smaller image.
 	 * @param {function} options.pick_color (x, y) in document -> [r, g, b] color that is adjusted there, or null
 	 * @param {function} options.on_preview called with new data object after each change
-	 * @param {function} options.on_finish called with new data object
+	 * @param {function} options.on_finish called with new data object, returns result of State.do_action()
 	 * @param {function} options.on_cancel
 	 * @param {function} options.on_abort dialog was closed without Ok or Cancel
 	 */
@@ -336,7 +344,7 @@ class Layer_adjustment_class {
 				var lut = parse_cube(await file.text());
 			}
 			catch {
-				alertify.error('LUT file could not be read. Only .cube files are supported.');
+				notify.error('LUT file could not be read. Only .cube files are supported.');
 				return;
 			}
 			if (finished || !popup_el.isConnected) {
@@ -367,11 +375,11 @@ class Layer_adjustment_class {
 				else if (kind == 'hue_saturation') {
 					var [hue, saturation] = rgb_to_hsl(color[0] / 255, color[1] / 255, color[2] / 255);
 					if (saturation < 0.05 || Math.max(...color) - Math.min(...color) < 8) {
-						alertify.message('This color is gray, it has no hue.');
+						notify.message('This color is gray, it has no hue.');
 						return;
 					}
 					if (data.colorize) {
-						alertify.message('Color ranges are not used with Colorize.');
+						notify.message('Color ranges are not used with Colorize.');
 						return;
 					}
 					select(HUE_RANGES[Math.round(hue * 6) % 6]);
@@ -407,7 +415,8 @@ class Layer_adjustment_class {
 				if (kind == 'gradient_map') {
 					gradient_editor = new Gradient_editor(popup.el.querySelector('#adjustment_gradient'), {
 						get_stops: () => data.stops,
-						on_select: (color) => _this.set_inputs({ stop_color: color }),
+						max: 255,
+						on_select: (stop) => _this.set_inputs({ stop_color: stop[1] }),
 						on_change: changed,
 					});
 				}
@@ -480,14 +489,19 @@ class Layer_adjustment_class {
 					}
 				}
 				if (gradient_editor != null) {
-					gradient_editor.set_color(params.stop_color);
+					gradient_editor.selected[1] = to_hex(params.stop_color);
 				}
 				changed();
 			},
-			on_finish: function () {
+			on_finish: function (params) {
 				finished = true;
-				options.on_finish(get_result());
+				if (params.data !== undefined) {
+					//recorded action, dialog was not shown
+					data = params.data;
+				}
+				return options.on_finish(get_result());
 			},
+			on_record: () => ({ data: get_result() }),
 			on_cancel: function () {
 				finished = true;
 				options.on_cancel();
@@ -613,9 +627,7 @@ class Layer_adjustment_class {
 		}
 		if (kind == 'gradient_map') {
 			return [
-				{ function: () => '<canvas id="adjustment_gradient" class="adjustment_gradient" width="' + CURVE_SIZE
-					+ '" height="' + (GRADIENT_HEIGHT + GRADIENT_MARKER) + '"></canvas>'
-					+ '<div class="trn">Click to add color, double click to remove it.</div>' },
+				{ function: () => get_gradient_canvas('adjustment_gradient') },
 				color('stop_color', 'Color', data.stops[0][1]),
 				checkbox('reverse', 'Reverse'),
 			];
@@ -1008,141 +1020,6 @@ class Curve_editor {
 			ctx.stroke();
 		}
 		this.info.textContent = this.dragged != null ? this.dragged[0] + ' → ' + this.dragged[1] : '';
-	}
-
-}
-
-/**
- * gradient on canvas: click adds color, drag moves it, double click removes it
- */
-class Gradient_editor {
-
-	/**
-	 * @param {HTMLCanvasElement} canvas
-	 * @param {object} options
-	 * @param {function} options.get_stops array of [position, color], changed in place
-	 * @param {function} options.on_select called with color of selected stop
-	 * @param {function} options.on_change
-	 */
-	constructor(canvas, options) {
-		this.canvas = canvas;
-		this.options = options;
-		this.selected = options.get_stops()[0];
-		this.is_dragged = false;
-
-		canvas.addEventListener('pointerdown', (event) => this.pointerdown(event));
-		canvas.addEventListener('pointermove', (event) => this.pointermove(event));
-		canvas.addEventListener('pointerup', () => { this.is_dragged = false; });
-		canvas.addEventListener('pointercancel', () => { this.is_dragged = false; });
-		canvas.addEventListener('dblclick', (event) => this.remove(event));
-	}
-
-	select(index) {
-		this.selected = this.options.get_stops()[index];
-		this.options.on_select(this.selected[1]);
-		this.draw();
-	}
-
-	/**
-	 * changes color of selected stop
-	 */
-	set_color(color) {
-		this.selected[1] = to_hex(color);
-	}
-
-	/**
-	 * returns mouse position 0-255
-	 */
-	get_position(event) {
-		var rect = this.canvas.getBoundingClientRect();
-		var x = (event.clientX - rect.left - this.canvas.clientLeft) * CURVE_SIZE / this.canvas.clientWidth;
-		return Math.min(255, Math.max(0, Math.round(x - CURVE_PADDING)));
-	}
-
-	/**
-	 * returns index of nearest stop, -1 if it is too far
-	 */
-	find_stop(position) {
-		var stops = this.options.get_stops();
-		var distances = stops.map((stop) => Math.abs(stop[0] - position));
-		var min_distance = Math.min(...distances);
-		return min_distance <= POINT_DISTANCE ? distances.indexOf(min_distance) : -1;
-	}
-
-	pointerdown(event) {
-		if (event.button != 0) {
-			return;
-		}
-		event.preventDefault();
-		var position = this.get_position(event);
-		var stops = this.options.get_stops();
-		var index = this.find_stop(position);
-		if (index == -1) {
-			var color = get_gradient_colors(stops).subarray(position * 3, position * 3 + 3);
-			index = stops.findIndex((stop) => stop[0] > position);
-			index = index == -1 ? stops.length : index;
-			stops.splice(index, 0, [position, '#' + Array.from(color, (value) => value.toString(16).padStart(2, '0')).join('')]);
-			this.options.on_change();
-		}
-		this.select(index);
-		this.is_dragged = true;
-		this.canvas.setPointerCapture(event.pointerId);
-	}
-
-	pointermove(event) {
-		if (!this.is_dragged) {
-			return;
-		}
-		//stop stays between its neighbours
-		var stops = this.options.get_stops();
-		var index = stops.indexOf(this.selected);
-		var min = index > 0 ? stops[index - 1][0] : 0;
-		var max = index < stops.length - 1 ? stops[index + 1][0] : 255;
-		this.selected[0] = Math.min(max, Math.max(min, this.get_position(event)));
-		this.options.on_change();
-	}
-
-	remove(event) {
-		var stops = this.options.get_stops();
-		var index = this.find_stop(this.get_position(event));
-		if (index == -1 || stops.length <= 2) {
-			return;
-		}
-		stops.splice(index, 1);
-		this.select(0);
-		this.options.on_change();
-	}
-
-	draw() {
-		var ctx = this.canvas.getContext('2d');
-		ctx.setTransform(1, 0, 0, 1, 0, 0);
-		ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-		ctx.translate(CURVE_PADDING, 0);
-
-		var stops = this.options.get_stops();
-		var colors = get_gradient_colors(stops);
-		for (var x = 0; x < 256; x++) {
-			ctx.fillStyle = 'rgb(' + colors.subarray(x * 3, x * 3 + 3).join(',') + ')';
-			ctx.fillRect(x, 0, 1, GRADIENT_HEIGHT);
-		}
-		for (var stop of stops) {
-			ctx.beginPath();
-			ctx.moveTo(stop[0] + 0.5, GRADIENT_HEIGHT - 3);
-			ctx.lineTo(stop[0] + 6, GRADIENT_HEIGHT + 4);
-			ctx.lineTo(stop[0] + 6, GRADIENT_HEIGHT + GRADIENT_MARKER - 2);
-			ctx.lineTo(stop[0] - 5, GRADIENT_HEIGHT + GRADIENT_MARKER - 2);
-			ctx.lineTo(stop[0] - 5, GRADIENT_HEIGHT + 4);
-			ctx.closePath();
-			ctx.fillStyle = to_hex(stop[1]);
-			ctx.fill();
-			//white line is visible on dark theme and dark colors, selected one is thicker
-			ctx.strokeStyle = '#ffffff';
-			ctx.lineWidth = stop === this.selected ? 4 : 2.5;
-			ctx.stroke();
-			ctx.strokeStyle = '#000000';
-			ctx.lineWidth = stop === this.selected ? 2 : 1;
-			ctx.stroke();
-		}
 	}
 
 }

@@ -1,6 +1,6 @@
 import app from './../../app.js';
 import config from './../../config.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 import Base_layers_class from './../../core/base-layers.js';
 
 class Layer_merge_class {
@@ -21,12 +21,12 @@ class Layer_merge_class {
 		var siblings = this.Base_layers.get_siblings(config.layer);
 		var previous_layer = siblings[siblings.indexOf(config.layer) + 1];
 		if (previous_layer == null) {
-			alertify.error('There are no layers behind.');
+			notify.error('There are no layers behind.');
 			return false;
 		}
 
 		if (this.Base_layers.is_adjustment(previous_layer)) {
-			alertify.error('Can not merge into adjustment layer.');
+			notify.error('Can not merge into adjustment layer.');
 			return false;
 		}
 
@@ -56,7 +56,7 @@ class Layer_merge_class {
 		//layer below stays clipped to the same layer
 		params.clipped = previous_layer.clipped === true;
 		params.data = canvas;
-		app.State.do_action(
+		var result = app.State.do_action(
 			new app.Actions.Bundle_action('merge_layers', 'Merge Layers', [
 				new app.Actions.Insert_layer_action(params),
 				new app.Actions.Delete_layer_action(current_id),
@@ -67,6 +67,7 @@ class Layer_merge_class {
 		//free canvas data
 		canvas.width = 1;
 		canvas.height = 1;
+		return result;
 	}
 
 	/**
@@ -77,7 +78,7 @@ class Layer_merge_class {
 	 */
 	merge_layers(layers) {
 		if (layers.every((layer) => this.Base_layers.is_adjustment(layer))) {
-			alertify.error('Can not merge only adjustment layers.');
+			notify.error('Can not merge only adjustment layers.');
 			return false;
 		}
 		var canvas = document.createElement('canvas');

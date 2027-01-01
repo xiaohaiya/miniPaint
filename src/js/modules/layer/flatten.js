@@ -1,7 +1,7 @@
 import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 class Layer_flatten_class {
 
@@ -36,7 +36,7 @@ class Layer_flatten_class {
 			delete_actions.push(new app.Actions.Delete_layer_action(config.layers[i].id));
 		}
 		// Run actions
-		app.State.do_action(
+		var result = app.State.do_action(
 			new app.Actions.Bundle_action('flatten_image', 'Flatten Image', [
 				new app.Actions.Insert_layer_action(params),
 				...delete_actions
@@ -46,6 +46,7 @@ class Layer_flatten_class {
 
 		canvas.width = 1;
 		canvas.height = 1;
+		return result;
 	}
 
 }

@@ -71,6 +71,11 @@ const menuDefinition = [
 				target: 'file/print.print'
 			},
 			{
+				name: 'Batch Process',
+				ellipsis: true,
+				target: 'file/batch.batch'
+			},
+			{
 				divider: true
 			},
 			{
@@ -322,6 +327,12 @@ const menuDefinition = [
 						name: 'Layers',
 						target: 'view/panels.toggle',
 						parameter: 'layers',
+						checkable: true
+					},
+					{
+						name: 'Actions',
+						target: 'view/panels.toggle',
+						parameter: 'actions',
 						checkable: true
 					},
 					{
@@ -1056,6 +1067,14 @@ const menuDefinition = [
 	{
 		name: 'Tools',
 		children: [
+			{
+				name: 'Record Action',
+				target: 'tools/record_action.record_action',
+				checkable: true
+			},
+			{
+				divider: true
+			},
 			{
 				name: 'Sprites',
 				target: 'tools/sprites.sprites'

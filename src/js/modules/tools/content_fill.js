@@ -4,7 +4,7 @@ import Base_layers_class from './../../core/base-layers.js';
 import Dialog_class from './../../libs/popup.js';
 import ImageFilters from './../../libs/imagefilters.js';
 import Image_trim_class from './../image/trim.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 class Tools_contentFill_class {
 
@@ -18,12 +18,12 @@ class Tools_contentFill_class {
 		var _this = this;
 
 		if (!app.Layers.has_pixels()) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
 		if (config.layer.x == 0 && config.layer.y == 0 && config.layer.width == config.WIDTH
 			&& config.layer.height == config.HEIGHT) {
-			alertify.error('Can not use this tool on current layer: image already takes all area.');
+			notify.error('Can not use this tool on current layer: image already takes all area.');
 			return;
 		}
 
@@ -52,7 +52,7 @@ class Tools_contentFill_class {
 				{name: "clone_count", title: "Clone count:", value: 15, range: [10, 50]},
 			],
 			on_finish: function (params) {
-				_this.apply_affect(params);
+				return _this.apply_affect(params);
 			},
 		};
 		this.POP.show(settings);

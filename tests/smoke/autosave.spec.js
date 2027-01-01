@@ -35,6 +35,13 @@ const autosaves = async (page) => (await read_store(page)).documents.filter((ite
 const wait_saved = async (page, count = 1) => {
 	await expect.poll(async () => (await autosaves(page)).length, { timeout: 15000 }).toBe(count);
 };
+/** browser releases locks of closed tab a bit later (up to 1-2 s), until then its document looks opened */
+const wait_locks = async (page, count) => {
+	await expect.poll(() => page.evaluate(async () => {
+		var { held } = await navigator.locks.query();
+		return held.filter((lock) => lock.name.startsWith('minipaint_autosave_')).length;
+	}), { timeout: 15000 }).toBe(count);
+};
 const menu = (page, module, method) => page.evaluate(async ([module, method]) => {
 	await window.Layers.Base_gui.modules[module][method]();
 }, [module, method]);
@@ -191,11 +198,17 @@ for (const has_locks of [true, false]) {
 		await page.close();
 		const third = await context.newPage();
 		await h.open_app(third);
+		if (has_locks) {
+			await wait_locks(third, 1);
+		}
 		await menu(third, 'file/recover', 'recover');
 		await expect(third.locator(NOTICE + ' .recovery_row')).toHaveCount(1);
 
 		//restored in one tab, so the other one can not take it
 		await reload(second);
+		if (has_locks) {
+			await wait_locks(second, 0);
+		}
 		await menu(second, 'file/recover', 'recover');
 		await expect(second.locator(NOTICE + ' .recovery_row')).toHaveCount(2);
 		await third.click(NOTICE + ' .recovery_restore');
@@ -252,7 +265,7 @@ test('File > Recover Unsaved Work: document of this tab is not listed', async ({
 	await h.add_test_layers(page);
 	await wait_saved(page);
 	await menu(page, 'file/recover', 'recover');
-	await expect(page.locator('.ajs-message.ajs-warning')).toHaveText('There is no unsaved work to recover.');
+	await expect(page.locator('.notification_warning')).toHaveText('There is no unsaved work to recover.');
 	await expect(page.locator(NOTICE)).toHaveCount(0);
 	expect(report.errors).toEqual([]);
 });
@@ -291,7 +304,7 @@ test('full storage: one warning, app works, previous copy is kept', async ({ pag
 			throw new DOMException('Full', 'QuotaExceededError');
 		};
 	});
-	const warnings = page.locator('.ajs-message.ajs-warning');
+	const warnings = page.locator('.notification_warning');
 	await menu(page, 'image/flip', 'horizontal');
 	await expect(warnings).toHaveCount(1, { timeout: 10000 });
 	await expect(warnings).toContainText('not enough space');
@@ -331,7 +344,7 @@ test('quick save has no 5 MB limit, quick load after reload and in other tab', a
 	const before = await h.wait_idle(page);
 	expect(await page.evaluate(() => window.FileSave.export_as_json().length)).toBeGreaterThan(6000000);
 	await page.keyboard.press('F9');
-	await expect(page.locator('.ajs-message.ajs-success')).toHaveText('Saved');
+	await expect(page.locator('.notification_success')).toHaveText('Saved');
 
 	const second = await context.newPage();
 	const second_report = await h.open_app(second);
@@ -354,7 +367,7 @@ test('quick save has no 5 MB limit, quick load after reload and in other tab', a
 test('quick save of older version is loaded', async ({ page }) => {
 	const report = await h.open_app(page);
 	await menu(page, 'file/quickload', 'quickload');
-	await expect(page.locator('.ajs-message.ajs-warning')).toHaveText('There is no quick save yet.');
+	await expect(page.locator('.notification_warning')).toHaveText('There is no quick save yet.');
 	await h.add_test_layers(page);
 	const before = await h.wait_idle(page);
 	await page.evaluate(() => localStorage.setItem('quicksave_data', window.FileSave.export_as_json()));

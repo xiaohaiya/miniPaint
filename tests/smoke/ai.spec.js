@@ -1,11 +1,13 @@
 /*
- * AI features: Image > Remove Background, Select > Subject, Image > AI Upscale, Remove tool.
+ * AI features: Image > Remove Background, Select > Subject, Image > AI Upscale, Remove tool, Object Select tool.
  *
  * Background model is replaced with a tiny one, made here, that returns brightness of image: white = subject. Inpaint
  * model too: it makes filled area black. So nothing is downloaded from internet, and exact result is known. Upscale model
- * is part of the app, the real one is used.
+ * is the real one, from its copy in src/js/libs/ai/models/.
  */
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const { test, expect } = require('@playwright/test');
 const h = require('./helpers.js');
 
@@ -14,10 +16,16 @@ test.describe.configure({ mode: 'default' });
 
 const MODEL_URL = 'https://models.test/background.onnx';
 const INPAINT_URL = 'https://models.test/inpaint.onnx';
+const ENCODER_URL = 'https://models.test/encoder.onnx';
+const DECODER_URL = 'https://models.test/decoder.onnx';
+const UPSCALE_FILE = 'realesr-general-x4v3.onnx';
+const UPSCALE_PATH = path.join(__dirname, '../../src/js/libs/ai/models', UPSCALE_FILE);
 
 /**
  * creates ONNX files. Protobuf is written by hand, fields are from onnx.proto.
  * background: output = average of channels + 0.5. inpaint: result = min(image, mask), mask is 0 in filled area.
+ * encoder: brightness of image, 256 x 256. decoder: brightness is the mask, for several points it is changed with labels of
+ * points: brighter if all are included, darker if one is excluded.
  */
 function make_models() {
 	const varint = (value) => {
@@ -60,11 +68,53 @@ function make_models() {
 		value_info(11, 'mask', 1, 2),
 		value_info(12, 'result', 3, 2)
 	);
+	//constant, type: 1 = float, 7 = int64
+	const constant = (name, type, dims, values) => {
+		const data = Buffer.alloc(values.length * (type == 7 ? 8 : 4));
+		values.forEach((value, i) => type == 7 ? data.writeBigInt64LE(BigInt(value), i * 8) : data.writeFloatLE(value, i * 4));
+		return bytes(5, ...dims.map((size) => number(1, size)), number(2, type), bytes(8, name), bytes(9, data));
+	};
+	const node = (type, inputs, output, ...attributes) => bytes(1, ...inputs.map((name) => bytes(1, name)), bytes(2, output),
+		bytes(4, type), ...attributes);
+	const ints = (name, ...values) => bytes(5, bytes(1, name), ...values.map((value) => number(8, value)), number(20, 7));
+	const int = (name, value) => bytes(5, bytes(1, name), number(3, value), number(20, 2));
+	const encoder_graph = bytes(7,
+		node('ReduceMean', ['image'], 'mean', ints('axes', 1), int('keepdims', 1)),
+		node('AveragePool', ['mean'], 'embedding', ints('kernel_shape', 4, 4), ints('strides', 4, 4)),
+		bytes(2, 'test'),
+		value_info(11, 'image', 3),
+		value_info(12, 'embedding', 1)
+	);
+	const points_info = bytes(11, bytes(1, 'points'), bytes(2, bytes(1, number(1, 1),
+		bytes(2, bytes(1, number(1, 1)), bytes(1, bytes(2, 'n')), bytes(1, number(1, 3))))));
+	const masks_info = bytes(12, bytes(1, 'masks'), bytes(2, bytes(1, number(1, 1),
+		bytes(2, bytes(1, number(1, 1)), bytes(1, number(1, 4 * 256 * 256 + 4))))));
+	const decoder_graph = bytes(7,
+		node('Reshape', ['embedding', 'flat_shape'], 'flat'),
+		//sum of labels with -1 of the last point: 1 = two included, 0 = included and excluded
+		node('Gather', ['points', 'label_index'], 'labels', int('axis', 2)),
+		node('ReduceSum', ['labels'], 'sum', int('keepdims', 1)),
+		node('Reshape', ['sum', 'sum_shape'], 'sum_flat'),
+		node('Mul', ['sum_flat', 'two'], 'double'),
+		node('Sub', ['double', 'one'], 'change'),
+		node('Add', ['flat', 'change'], 'many'),
+		node('Concat', ['many', 'flat', 'flat', 'flat', 'scores'], 'masks', int('axis', 1)),
+		bytes(2, 'test'),
+		constant('flat_shape', 7, [2], [1, 256 * 256]),
+		constant('sum_shape', 7, [2], [1, 1]),
+		constant('label_index', 7, [1], [2]),
+		constant('two', 1, [1], [2]),
+		constant('one', 1, [1], [1]),
+		constant('scores', 1, [1, 4], [0, 0.5, 0.9, 0.4]),
+		value_info(11, 'embedding', 1),
+		points_info,
+		masks_info
+	);
 	const file = (content) => Buffer.concat([number(1, 8), content, bytes(8, number(2, 13))]);
-	return { background: file(graph), inpaint: file(inpaint_graph) };
+	return { background: file(graph), inpaint: file(inpaint_graph), encoder: file(encoder_graph), decoder: file(decoder_graph) };
 }
 
-const { background: model, inpaint: inpaint_model } = make_models();
+const { background: model, inpaint: inpaint_model, encoder: encoder_model, decoder: decoder_model } = make_models();
 const model_settings = (url, content) => ({
 	url: url,
 	size: content.length,
@@ -77,15 +127,29 @@ const model_settings = (url, content) => ({
  *
  * @param {object} [options]
  * @param {function} [options.respond] async function(route), replaces answer of model server
+ * @param {function} [options.before_segment] async function(), called before answer with models of Object Select
  * @param {string} [options.worker_code] runs before code of AI worker
- * @returns {Promise<object>} errors, downloads: count of model downloads, external: other requests outside of the app
+ * @returns {Promise<object>} errors, downloads: count of model downloads, upscale_downloads: same for
+ *     upscale model, external: other requests outside of the app
  */
 async function setup(page, options = {}) {
-	const state = { downloads: 0, external: [] };
+	const state = { downloads: 0, upscale_downloads: 0, external: [] };
 	await page.route((url) => url.hostname != 'localhost' && /^http/.test(url.protocol), async (route) => {
 		if (route.request().url() == INPAINT_URL) {
 			state.downloads++;
 			return route.fulfill({ body: inpaint_model, headers: { 'access-control-allow-origin': '*' } });
+		}
+		const segment_model = { [ENCODER_URL]: encoder_model, [DECODER_URL]: decoder_model }[route.request().url()];
+		if (segment_model) {
+			state.downloads++;
+			if (options.before_segment) {
+				await options.before_segment();
+			}
+			return route.fulfill({ body: segment_model, headers: { 'access-control-allow-origin': '*' } }).catch(() => null);
+		}
+		if (route.request().url().endsWith('/' + UPSCALE_FILE)) {
+			state.upscale_downloads++;
+			return route.fulfill({ body: fs.readFileSync(UPSCALE_PATH), headers: { 'access-control-allow-origin': '*' } });
 		}
 		if (route.request().url() != MODEL_URL) {
 			state.external.push(route.request().url());
@@ -130,6 +194,7 @@ async function setup(page, options = {}) {
 	}, {
 		background: model_settings(MODEL_URL, model),
 		inpaint: model_settings(INPAINT_URL, inpaint_model),
+		segment: { ...model_settings(ENCODER_URL, encoder_model), decoder: { output: 'masks', ...model_settings(DECODER_URL, decoder_model) } },
 	});
 	return state;
 }
@@ -144,7 +209,7 @@ async function run_menu(page, target) {
 async function run_ai(page, target) {
 	await run_menu(page, target);
 	await page.waitForFunction(() => window.AppConfig.background_tasks > 0 || document.querySelector('#popups .popup')
-		|| document.querySelector('.ajs-message.ajs-error'));
+		|| document.querySelector('.notification_error'));
 	const ok = page.locator('#popups .popup [data-id="popup_ok"]');
 	const asked = await ok.count() > 0;
 	if (asked) {
@@ -242,7 +307,7 @@ test('errors do not change document', async ({ page }) => {
 	const before = await h.wait_idle(page);
 	const check = async (message) => {
 		await run_ai(page, REMOVE);
-		await expect(page.locator('.ajs-message.ajs-error').filter({ hasText: message })).toHaveCount(1);
+		await expect(page.locator('.notification_error').filter({ hasText: message })).toHaveCount(1);
 		const after = await h.wait_idle(page);
 		expect(after.history).toBe(before.history);
 		expect(after.document).toEqual(before.document);
@@ -261,7 +326,7 @@ test('errors do not change document', async ({ page }) => {
 		name: 'Black', type: 'image', data: window.__canvas(50, 50, (ctx) => ctx.fillRect(0, 0, 50, 50)),
 	}));
 	await run_ai(page, REMOVE);
-	await expect(page.locator('.ajs-message.ajs-error').filter({ hasText: 'Subject was not found' })).toHaveCount(1);
+	await expect(page.locator('.notification_error').filter({ hasText: 'Subject was not found' })).toHaveCount(1);
 	expect(await read_mask(page)).toBeFalsy();
 });
 
@@ -300,7 +365,7 @@ test('cancel, and change of layer while model is running', async ({ page }) => {
 	const after = await h.wait_idle(page, 30000);
 	expect(after.history).toBe(before.history + 1);
 	expect(await read_mask(page)).toBeFalsy();
-	await expect(page.locator('.ajs-message.ajs-error')).toContainText('Layer was changed');
+	await expect(page.locator('.notification_error')).toContainText('Layer was changed');
 	expect(app.errors).toEqual([]);
 });
 
@@ -310,9 +375,9 @@ test('layers without pixels show error', async ({ page }) => {
 		is_vector: true, params: {}, render_function: ['rectangle', 'render'] }));
 	const before = await h.wait_idle(page);
 	await run_ai(page, REMOVE);
-	await expect(page.locator('.ajs-message.ajs-error')).toContainText('must contain an image');
+	await expect(page.locator('.notification_error')).toContainText('must contain an image');
 	await page.evaluate(() => window.Layers.Base_gui.modules['image/upscale'].do_upscale(2, true));
-	await expect(page.locator('.ajs-message.ajs-error').filter({ hasText: 'no image layers' })).toHaveCount(1);
+	await expect(page.locator('.notification_error').filter({ hasText: 'no image layers' })).toHaveCount(1);
 	expect((await h.wait_idle(page)).history).toBe(before.history);
 	expect(app.errors).toEqual([]);
 });
@@ -359,7 +424,13 @@ test('upscale whole document 2x', async ({ page }) => {
 	await page.evaluate(() => window.Layers.Base_gui.modules['layer/group'].group());
 	const before = await h.wait_idle(page);
 	await page.evaluate(() => { window.__old = window.AppConfig.layers.map((layer) => layer.link); });
+	//only its own dialog is confirmed: small model is downloaded without asking, and kept in cache
 	const { state: after } = await run_ai(page, 'image/upscale.upscale');
+	expect(app.upscale_downloads).toBe(1);
+	expect(await page.evaluate(async (file) => {
+		var cache = await caches.open((await caches.keys())[0]);
+		return (await cache.keys()).filter((request) => request.url.endsWith('/' + file)).length;
+	}, UPSCALE_FILE)).toBe(1);
 
 	expect([after.document.width, after.document.height]).toEqual([600, 240]);
 	expect(after.history).toBe(before.history + 1);
@@ -465,14 +536,14 @@ test('upscale active layer 4x, size limit, change of document', async ({ page })
 		await window.Selection.select_all();
 		await running;
 	});
-	await expect(page.locator('.ajs-message.ajs-error')).toContainText('Document was changed');
+	await expect(page.locator('.notification_error')).toContainText('Document was changed');
 	expect((await h.wait_idle(page)).history).toBe(after.history + 1);
 
 	await page.evaluate(async () => {
 		window.AppConfig.WIDTH = 5000;
 		await window.Layers.Base_gui.modules['image/upscale'].do_upscale(4, true);
 	});
-	await expect(page.locator('.ajs-message.ajs-error').filter({ hasText: 'too big' })).toHaveCount(1);
+	await expect(page.locator('.notification_error').filter({ hasText: 'too big' })).toHaveCount(1);
 	expect(app.errors).toEqual([]);
 });
 
@@ -490,7 +561,7 @@ for (const [name, worker_code] of Object.entries(NO_GPU)) {
 				ctx.fillRect(0, 0, 24, 16);
 			}) });
 			var text = '';
-			var observer = new MutationObserver(() => { text += document.querySelector('.alertify-notifier').textContent; });
+			var observer = new MutationObserver(() => { text += document.querySelector('.notifications').textContent; });
 			observer.observe(document.body, { childList: true, subtree: true, characterData: true });
 			await window.Layers.Base_gui.modules['image/upscale'].do_upscale(2, false);
 			var link = window.AppConfig.layer.link;
@@ -613,5 +684,258 @@ test('remove tool AI: content of lower resolution is refined with details of ima
 	expect(changed).toBe(true);
 	await h.check_undo_redo(page, before, after);
 	expect(await h.get_alert_errors(page)).toEqual([]);
+	expect(app.errors).toEqual([]);
+});
+
+//recorded actions
+
+const import_action = (page, targets) => page.evaluate((steps) => {
+	window.Recorder.import_actions(JSON.stringify({ type: 'miniPaint actions', version: 1, actions: [{ name: 'AI', steps }] }));
+}, targets.map((target) => ({ target, params: target == 'image/upscale.upscale' ? { scale: '2x', layers: 'All' } : null })));
+
+test('AI commands are recorded and played, download is asked once before action starts', async ({ page }) => {
+	const app = await setup(page);
+	await page.evaluate(() => window.__add_subject());
+	const before = await h.wait_idle(page);
+	await page.evaluate(() => window.Recorder.record());
+	expect((await run_ai(page, SUBJECT)).asked).toBe(true);
+	await run_ai(page, REMOVE);
+	const { state: recorded } = await run_ai(page, 'image/upscale.upscale');
+	await page.evaluate(() => window.Recorder.stop());
+	const action = await page.evaluate(() => window.Recorder.actions[0]);
+	expect(action.steps).toEqual([
+		{ target: SUBJECT, parameter: null, params: null },
+		{ target: REMOVE, parameter: null, params: null },
+		{ target: 'image/upscale.upscale', parameter: null, params: { scale: '2x', layers: 'All' } },
+	]);
+
+	await page.evaluate(async () => {
+		await window.State.go_to(window.State.action_history_index - 3);
+		for (var name of await caches.keys()) await caches.delete(name);
+	});
+	expect((await h.wait_idle(page)).document).toEqual(before.document);
+	const play = () => page.evaluate(() => {
+		window.__played = null;
+		window.Recorder.play(window.Recorder.actions[0]).then((result) => {
+			window.__played = result;
+		});
+	});
+	const popup = page.locator('#popups .popup');
+	await play();
+	await expect(popup).toContainText('models.test');
+	await page.click('#popups [data-id="popup_cancel"]');
+	await page.waitForFunction(() => window.__played === false);
+	expect((await h.wait_idle(page)).document).toEqual(before.document);
+	await expect(page.locator('.actions_blocker')).toHaveCount(0);
+
+	await play();
+	await page.click('#popups [data-id="popup_ok"]');
+	await page.waitForFunction(() => window.__played === true, null, { timeout: 50000 });
+	await expect(popup).toHaveCount(0);
+	const played = await h.wait_idle(page);
+	expect(played.document).toEqual(recorded.document);
+	expect(played.history).toBe(before.history + 1);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+	expect(app.errors).toEqual([]);
+});
+
+test('canceled AI step stops the action', async ({ page }) => {
+	const app = await setup(page, { respond: () => {} }); //download never ends
+	await page.evaluate(() => window.__add_subject());
+	const before = await h.wait_idle(page);
+	await import_action(page, [REMOVE, 'image/flip.vertical']);
+	await page.evaluate(() => {
+		window.Recorder.play(window.Recorder.actions[0]).then((result) => {
+			window.__played = result;
+		});
+	});
+	await page.click('#popups [data-id="popup_ok"]');
+	await page.locator('.ai_progress button').click();
+	await page.waitForFunction(() => window.__played === false);
+	expect((await h.wait_idle(page)).document).toEqual(before.document);
+	expect((await h.get_alert_errors(page)).join()).toContain('step failed: 1.');
+	expect(app.errors).toEqual([]);
+});
+
+test('batch with AI: asks once before start, all files are processed', async ({ page }) => {
+	const app = await setup(page);
+	await import_action(page, [REMOVE]);
+	const images = await page.evaluate(() => [200, 240].map((width) => window.__canvas(width, 100, (ctx) => {
+		ctx.fillRect(0, 0, width, 100);
+		ctx.fillStyle = '#ffffff';
+		ctx.fillRect(50, 25, 100, 50);
+	}).toDataURL().split(',')[1]));
+	await run_menu(page, 'file/batch.batch');
+	await page.locator('#batch_files').setInputFiles(images.map((data, i) => (
+		{ name: i + '.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') })));
+	await page.locator('#pop_data_action').selectOption({ label: 'AI' });
+	const ok = page.locator('#popups [data-id="popup_ok"]');
+
+	//canceled: settings are shown again
+	await ok.click();
+	await expect(page.locator('#popups .popup')).toContainText('models.test');
+	await page.click('#popups [data-id="popup_cancel"]');
+	await expect(page.locator('#batch_count')).toHaveText('2');
+	expect(app.downloads).toBe(0);
+
+	await ok.click();
+	await expect(page.locator('#popups .popup')).toContainText('models.test');
+	const [download] = await Promise.all([page.waitForEvent('download', { timeout: 50000 }), ok.click()]);
+	expect(download.suggestedFilename()).toBe('images.zip');
+	await expect(page.locator('#batch_status')).toContainText('Saved files: 2');
+	await expect(page.locator('#batch_errors')).toHaveCount(0);
+	expect(app.downloads).toBe(1);
+	expect(app.external).toEqual([]);
+	expect(app.errors).toEqual([]);
+});
+
+/** 400 x 200, black. White object, its light part on the right and gray part on the left: see decoder in make_models() */
+async function setup_object_select(page, options) {
+	const app = await setup(page, options);
+	await page.evaluate(async () => {
+		window.AppConfig.WIDTH = 400;
+		window.AppConfig.HEIGHT = 200;
+		await window.Layers.insert({ name: 'Objects', type: 'image', data: window.__canvas(400, 200, (ctx) => {
+			ctx.fillRect(0, 0, 400, 200);
+			ctx.fillStyle = 'rgb(100, 100, 100)';
+			ctx.fillRect(50, 50, 50, 100);
+			ctx.fillStyle = '#ffffff';
+			ctx.fillRect(100, 50, 100, 100);
+			ctx.fillStyle = 'rgb(150, 150, 150)';
+			ctx.fillRect(200, 50, 50, 100);
+		}) });
+		await window.Layers.Base_gui.GUI_tools.activate_tool('object_select');
+	});
+	await h.wait_idle(page);
+	return app;
+}
+
+async function click_object(page, x, y, key) {
+	const box = await h.get_canvas_box(page);
+	const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
+	if (key) await page.keyboard.down(key);
+	await page.mouse.click(box.x + x * zoom, box.y + y * zoom);
+	if (key) await page.keyboard.up(key);
+	//question about download is asked after check of cache
+	await page.waitForTimeout(100);
+	if (await page.locator('#popups .popup').count() == 0) {
+		return h.wait_idle(page, 30000);
+	}
+}
+
+/** gray part, white object, light part, background */
+const read_parts = (page) => page.evaluate(() => [75, 150, 225, 300]
+	.map((x) => Math.round(window.Selection.get_value(x, 100) / 255)));
+
+test('object select: click, Shift and Alt correct the object, undo', async ({ page }) => {
+	const app = await setup_object_select(page);
+	const before = await h.wait_idle(page);
+
+	//cancel, then accept
+	await click_object(page, 150, 100);
+	await expect(page.locator('#popups .popup')).toContainText('models.test');
+	await page.click('#popups [data-id="popup_cancel"]');
+	expect(app.downloads).toBe(0);
+	await click_object(page, 150, 100);
+	await page.click('#popups [data-id="popup_ok"]');
+	const first = await h.wait_idle(page, 30000);
+	expect(first.history).toBe(before.history + 1);
+	expect(app.downloads).toBe(2);
+	expect(await read_parts(page)).toEqual([0, 1, 1, 0]);
+	const bounds = await page.evaluate(() => window.Selection.get_bounds());
+	for (const [key, value] of Object.entries({ x: 100, y: 50, width: 150, height: 100 })) {
+		expect(Math.abs(bounds[key] - value), key).toBeLessThanOrEqual(3);
+	}
+
+	await click_object(page, 75, 100, 'Shift');
+	expect(await read_parts(page)).toEqual([1, 1, 1, 0]);
+	//first object is corrected again, not the one with second point
+	await page.evaluate(() => window.State.undo_action());
+	const after = await click_object(page, 225, 100, 'Alt');
+	expect(await read_parts(page)).toEqual([0, 1, 0, 0]);
+	expect(after.history).toBe(before.history + 2);
+	await h.check_undo_redo(page, before, after);
+
+	expect(app.downloads).toBe(2);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+	expect(app.external).toEqual([]);
+	expect(app.errors).toEqual([]);
+});
+
+test('object select: modes, other image or selection starts new object, all layers', async ({ page }) => {
+	const app = await setup_object_select(page);
+	await click_object(page, 150, 100);
+	await page.click('#popups [data-id="popup_ok"]');
+	await h.wait_idle(page, 30000);
+
+	//selection is not made by the tool: Alt subtracts the object, Shift adds it
+	await page.evaluate(() => window.Selection.select_all());
+	await click_object(page, 150, 100, 'Alt');
+	expect(await read_parts(page)).toEqual([1, 0, 0, 1]);
+	await page.evaluate(() => window.Selection.select_rect(260, 0, 140, 200));
+	await click_object(page, 150, 100, 'Shift');
+	expect(await read_parts(page)).toEqual([0, 1, 1, 1]);
+	//correction keeps what was selected before the object
+	await click_object(page, 225, 100, 'Alt');
+	expect(await read_parts(page)).toEqual([0, 1, 0, 1]);
+
+	//image of other layer, so points of old object are not used: Shift adds new object to selection
+	await page.evaluate(() => window.Selection.deselect());
+	await click_object(page, 150, 100);
+	await page.evaluate(() => window.Layers.insert({
+		name: 'Cover', type: 'image', x: 0, y: 0, data: window.__canvas(400, 200, (ctx) => {
+			ctx.fillRect(0, 0, 400, 200);
+			ctx.fillStyle = '#ffffff';
+			ctx.fillRect(280, 50, 50, 100);
+		}),
+	}));
+	await click_object(page, 300, 100, 'Shift');
+	expect(await read_parts(page)).toEqual([0, 1, 1, 1]);
+
+	//empty layer above: nothing there, but all layers can be used
+	await page.evaluate(() => window.Layers.insert({ name: 'Empty', type: 'image', data: window.__canvas(10, 10, () => null) }));
+	await click_object(page, 150, 100);
+	await expect(page.locator('.notification_error')).toContainText('nothing to select');
+	await page.evaluate(() => {
+		window.AppConfig.TOOLS.find((tool) => tool.name == 'object_select').attributes.sample_all_layers = true;
+	});
+	await click_object(page, 300, 100);
+	expect(await read_parts(page)).toEqual([0, 0, 0, 1]);
+	expect(app.downloads).toBe(2);
+	expect(app.errors).toEqual([]);
+});
+
+test('object select: cancel, and change of document while model is running', async ({ page }) => {
+	let release;
+	const app = await setup_object_select(page, {
+		before_segment: () => new Promise((resolve) => { release = resolve; }),
+	});
+	const before = await h.wait_idle(page);
+	const start = async () => {
+		release = null;
+		const box = await h.get_canvas_box(page);
+		const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
+		await page.mouse.click(box.x + 150 * zoom, box.y + 100 * zoom);
+		await page.click('#popups [data-id="popup_ok"]');
+		await expect.poll(() => typeof release).toBe('function');
+		await expect(page.locator('.ai_progress')).toContainText('Downloading');
+	};
+	await start();
+	await page.locator('.ai_progress button').click();
+	expect((await h.wait_idle(page)).history).toBe(before.history);
+	await expect(page.locator('.ai_progress')).toHaveCount(0);
+	release();
+
+	await start();
+	await page.evaluate(() => window.Layers.Base_gui.modules['image/flip'].vertical());
+	const second = release;
+	release = null;
+	second();
+	await expect.poll(() => typeof release).toBe('function');
+	release();
+	const after = await h.wait_idle(page, 30000);
+	expect(after.history).toBe(before.history + 1);
+	expect(after.document.selection).toBeNull();
+	await expect(page.locator('.notification_error')).toContainText('Document was changed');
 	expect(app.errors).toEqual([]);
 });

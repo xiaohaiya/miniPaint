@@ -2,7 +2,7 @@ import config from './../../config.js';
 import Dialog_class from './../../libs/popup.js';
 import Base_layers_class from './../../core/base-layers.js';
 import Base_gui_class from './../../core/base-gui.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 import app from '../../app.js';
 
 var instance = null;
@@ -67,7 +67,7 @@ class Image_rotate_class {
 			on_finish: function (params) {
 				restore();
 				var value = _this.get_dialog_angle(params);
-				_this.do_rotate(layers, () => value);
+				return _this.do_rotate(layers, () => value);
 			},
 			on_cancel: function (params) {
 				restore();
@@ -90,14 +90,14 @@ class Image_rotate_class {
 	left() {
 		var layers = this.get_target_layers();
 		if (layers != null) {
-			this.do_rotate(layers, (layer) => normalize_angle(layer.rotate - 90));
+			return this.do_rotate(layers, (layer) => normalize_angle(layer.rotate - 90));
 		}
 	}
 
 	right() {
 		var layers = this.get_target_layers();
 		if (layers != null) {
-			this.do_rotate(layers, (layer) => normalize_angle(layer.rotate + 90));
+			return this.do_rotate(layers, (layer) => normalize_angle(layer.rotate + 90));
 		}
 	}
 
@@ -116,11 +116,11 @@ class Image_rotate_class {
 		}
 		for (var layer of layers) {
 			if (this.Base_layers.is_group(layer) || (this.Base_layers.is_adjustment(layer) && layer.rotate == null)) {
-				alertify.error('Rotate is not supported on this type of layer.');
+				notify.error('Rotate is not supported on this type of layer.');
 				return null;
 			}
 			if (layer.rotate == null || layer.width == null || layer.height == null) {
-				alertify.error('Rotate is not supported on this type of object. Convert to raster?');
+				notify.error('Rotate is not supported on this type of object. Convert to raster?');
 				return null;
 			}
 		}

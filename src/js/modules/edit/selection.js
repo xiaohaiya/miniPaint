@@ -5,7 +5,7 @@ import Selection_class from './../../tools/selection.js';
 import Dialog_class from './../../libs/popup.js';
 import Helper_class from './../../libs/helpers.js';
 import * as Mask from './../../libs/selection-mask.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 /**
  * Select menu: commands for pixel selection (core/base-selection-mask.js)
@@ -20,26 +20,26 @@ class Edit_selection_class {
 	}
 
 	select_all() {
-		this.Selection.select_all();
+		return this.Selection.select_all();
 	}
 
 	deselect() {
-		this.Selection.clear_selection();
+		return this.Selection.clear_selection();
 	}
 
 	reselect() {
 		if (app.Selection.has_selection()) {
 			return;
 		}
-		return app.Selection.reselect() || alertify.warning('There is no previous selection.');
+		return app.Selection.reselect() || notify.warning('There is no previous selection.');
 	}
 
 	invert() {
-		this.Selection.invert_selection();
+		return this.Selection.invert_selection();
 	}
 
 	delete() {
-		this.Selection.delete_selection();
+		return this.Selection.delete_selection();
 	}
 
 	quick_mask() {
@@ -61,17 +61,17 @@ class Edit_selection_class {
 			],
 			on_finish: (params) => {
 				var rgb = this.Helper.hexToRgb(params.color);
-				var shape = app.Selection.select_color({
+				var shape = app.Selection.get_color_shape({
 					color: [rgb.r, rgb.g, rgb.b, 255],
 					tolerance: parseInt(params.tolerance),
 					fuzziness: parseInt(params.fuzziness),
 					all_layers: params.all_layers,
 					anti_aliasing: false,
-					mode: app.Selection.get_event_mode(null, params.mode),
 				});
 				if (shape == null) {
-					alertify.warning('No pixels match this color.');
+					notify.warning('No pixels match this color.');
 				}
+				return app.Selection.apply(shape, app.Selection.get_event_mode(null, params.mode));
 			},
 		};
 		this.Dialog.show(settings);
@@ -85,7 +85,7 @@ class Edit_selection_class {
 	path_to_selection(mode) {
 		var layers = app.Layers.get_selected_layers().filter((layer) => layer.type == 'pen');
 		if (layers.length == 0) {
-			alertify.error('Active layer is not a path. Draw it with Pen tool.');
+			notify.error('Active layer is not a path. Draw it with Pen tool.');
 			return;
 		}
 		var Pen = app.GUI.GUI_tools.tools_modules.pen.object;
@@ -97,7 +97,7 @@ class Edit_selection_class {
 			}
 		}
 		if (shape == null) {
-			alertify.warning('Path has no area inside of the document.');
+			notify.warning('Path has no area inside of the document.');
 			return;
 		}
 		return app.Selection.apply(shape, mode);
@@ -125,7 +125,7 @@ class Edit_selection_class {
 
 	modify_dialog(title, label, value, callback) {
 		if (app.Selection.has_selection() == false) {
-			alertify.error('Nothing is selected.');
+			notify.error('Nothing is selected.');
 			return;
 		}
 		var settings = {
@@ -136,10 +136,10 @@ class Edit_selection_class {
 			on_finish: (params) => {
 				var radius = parseInt(params.radius);
 				if (isNaN(radius) || radius < 1 || radius > 500) {
-					alertify.error('Value must be between 1 and 500.');
+					notify.error('Value must be between 1 and 500.');
 					return;
 				}
-				callback(radius);
+				return callback(radius);
 			},
 		};
 		this.Dialog.show(settings);

@@ -18,6 +18,7 @@
     "test": "playwright test",
     "test:changed": "node tests/changed.js",
     "bench": "playwright test --config playwright.bench.config.js",
+    "licenses": "node tools/licenses/licenses.mjs",
     "i18n:extract": "node --no-warnings tools/i18n/i18n.mjs extract",
     "i18n:status": "node --no-warnings tools/i18n/i18n.mjs status"
   },
@@ -47,7 +48,6 @@
     "@babel/runtime": "^7.14.5",
     "@jsquash/avif": "^2.1.1",
     "ag-psd": "34.2.6",
-    "alertifyjs": "^1.13.1",
     "exif-js": "^2.3.0",
     "file-saver": "^2.0.5",
     "fuzzysort": "^1.1.4",

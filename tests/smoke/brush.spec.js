@@ -496,6 +496,30 @@ test('brush layer of old version: rendered as before, new stroke gets own layer'
 	await finish(page, report);
 });
 
+test('long line of old version has round corners', async ({ page }) => {
+	const report = await setup(page);
+	await page.evaluate(async () => {
+		//right, then down, 10 px between points
+		var line = [];
+		for (var i = 0; i <= 10; i++) line.push([i * 10, 0, 6]);
+		for (var i = 1; i <= 10; i++) line.push([100, i * 10, 6]);
+		await window.Layers.insert({ type: 'brush', name: 'Old', data: [line], params: { size: 6, pressure: false },
+			render_function: ['brush', 'render'], x: 20, y: 20, width: 100, height: 100, rotate: null, is_vector: true,
+			color: '#0000ff' });
+	});
+	await h.wait_idle(page);
+	const pixel = await read(page);
+	const BLUE = [0, 0, 255, 255];
+	//start, middle of both sides, end (smoothed line stops a bit before the last point)
+	for (const [x, y] of [[21, 20], [70, 20], [120, 70], [120, 112]]) {
+		expect(pixel(x, y)).toEqual(BLUE);
+	}
+	//corner is cut
+	expect(pixel(121, 19)).not.toEqual(BLUE);
+	expect(pixel(115, 25)).toEqual(BLUE);
+	expect(report.errors).toEqual([]);
+});
+
 test('presets: apply, change, save, reload, delete', async ({ page }) => {
 	const report = await setup(page);
 	await activate(page, 'brush');
@@ -843,7 +867,7 @@ test('clone: long press chooses source without painting, right click during stro
 	const source = await get_clone(page, 'clone_coords');
 	expect(Math.abs(source.x - 200)).toBeLessThanOrEqual(1);
 	expect(Math.abs(source.y - 120)).toBeLessThanOrEqual(1);
-	expect(await page.locator('.ajs-message.ajs-success').count(), 'one message for each source').toBe(2);
+	expect(await page.locator('.notification_success').count(), 'one message for each source').toBe(2);
 
 	//mouse: waiting before stroke does not cancel it
 	await page.mouse.click(...at([60, 50]), { button: 'right' });

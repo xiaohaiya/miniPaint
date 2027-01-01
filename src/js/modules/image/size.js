@@ -2,7 +2,7 @@ import app from './../../app.js';
 import config from './../../config.js';
 import Base_gui_class from './../../core/base-gui.js';
 import Dialog_class from './../../libs/popup.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 import Tools_settings_class from './../tools/settings.js';
 import Helper_class from './../../libs/helpers.js';
 
@@ -18,11 +18,11 @@ export const MAX_CANVAS_SIZE = 16384;
  */
 export function check_canvas_size(width, height) {
 	if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) {
-		alertify.error('Wrong dimensions');
+		notify.error('Wrong dimensions');
 		return false;
 	}
 	if (width > MAX_CANVAS_SIZE || height > MAX_CANVAS_SIZE) {
-		alertify.error('Maximum width and height is 16384 pixels.');
+		notify.error('Maximum width and height is 16384 pixels.');
 		return false;
 	}
 	return true;
@@ -65,8 +65,14 @@ class Image_size_class {
 				{name: "in_proportion", title: "In proportion:", value: false},
 			],
 			on_finish: function (params) {
-				_this.size_handler(params);
+				return _this.size_handler(params);
 			},
+			on_record: (params) => ({
+				...params,
+				w: this.Helper.get_internal_unit(params.w, units, resolution),
+				h: this.Helper.get_internal_unit(params.h, units, resolution),
+				units: 'pixels',
+			}),
 		};
 		this.POP.show(settings);
 	}
@@ -79,7 +85,10 @@ class Image_size_class {
 		var width = size.width;
 		var height = size.height;
 
-		this.Tools_settings.save_setting('enable_autoresize', data.enable_autoresize);
+		if (!app.Recorder.is_playing()) {
+			//recorded action must not change settings
+			this.Tools_settings.save_setting('enable_autoresize', data.enable_autoresize);
+		}
 
 		//old document coordinates to new ones: content is scaled to fit and centered, or stays in place
 		var matrix = new DOMMatrix();
@@ -135,7 +144,7 @@ class Image_size_class {
 			return { width: width, height: height };
 		}
 
-		var units = this.Tools_settings.get_setting('default_units');
+		var units = data.units || this.Tools_settings.get_setting('default_units');
 		var resolution = this.Tools_settings.get_setting('resolution');
 		var width = this.Helper.get_internal_unit(data.w, units, resolution);
 		var height = this.Helper.get_internal_unit(data.h, units, resolution);

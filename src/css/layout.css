@@ -226,7 +226,7 @@ body .sp-preview{
 	width: 3rem;
 	height: 2.4rem; /* same as icon buttons, so the bar has the same height for every tool */
 }
-.attributes .item > button:not(.ui_icon_button){
+.attributes .item > button:not(.ui_icon_button):not(.ui_gradient_input){
 	display: inline-block;
 	padding: 3px 10px;
 }
@@ -360,6 +360,7 @@ body .sp-preview{
 .sidebar_left .selection:after{ background-image: url('images/icons/selection.svg'); }
 .sidebar_left .lasso:after{ background-image: url('images/icons/lasso.svg'); }
 .sidebar_left .magic_wand:after{ background-image: url('images/icons/magic_wand.svg'); }
+.sidebar_left .object_select:after{ background-image: url('images/icons/object_select.svg'); }
 .sidebar_left .brush:after{ background-image: url('images/icons/brush.svg'); }
 .sidebar_left .pencil:after{ background-image: url('images/icons/pencil.svg'); }
 .sidebar_left .pick_color:after{ background-image: url('images/icons/pick_color.svg'); }
@@ -1220,12 +1221,46 @@ canvas{
 	height: 0;
 	border: none;
 }
-.alertify-notifier{
-	color: black;
+.notifications{
+	position: fixed;
+	right: 10px;
+	bottom: 10px;
+	z-index: 2000; /* above popups */
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	width: 290px;
+	max-width: calc(100vw - 20px);
+	pointer-events: none;
 }
-.alertify-notifier .ajs-message{
-	/* plain alertify.message() has no background by default, typed ones (success, error, warning) override it */
+.notification{
+	padding: 15px;
+	color: black;
 	background: rgba(255, 255, 255, 0.95);
+	overflow-wrap: anywhere;
+	cursor: pointer;
+	pointer-events: auto;
+	transition: opacity 0.2s, transform 0.2s;
+}
+.notification_error{
+	background: rgba(226, 106, 99, 0.95);
+}
+.notification_warning{
+	background: rgba(255, 244, 200, 0.95);
+}
+.notification_success{
+	background: rgba(104, 190, 120, 0.95);
+}
+.notification_closing{
+	opacity: 0;
+	transform: translateX(30px);
+	pointer-events: none;
+}
+@starting-style{
+	.notification{
+		opacity: 0;
+		transform: translateX(30px);
+	}
 }
 .ai_progress{
 	display: flex;
@@ -1420,7 +1455,7 @@ canvas{
 	margin: 0 auto;
 	border: 1px solid var(--border-color);
 }
-#popups .adjustment_gradient{
+#popups .gradient_editor{
 	display: block;
 	margin: 0 auto;
 	cursor: pointer;
@@ -1660,6 +1695,123 @@ body.drop_active::after{
 	opacity: 0.5;
 }
 
+/* actions, toolbar is the same as in layers panel */
+.actions_list{
+	position: relative;
+	height: 150px;
+	min-height: 40px;
+	margin-top: 4px;
+	overflow-y: auto;
+	resize: vertical;
+	font-size: 12px;
+}
+.actions_list button{
+	border: none;
+	border-radius: 3px;
+	background: none;
+	box-shadow: none;
+}
+.actions_list .item{
+	display: block;
+	width: 100%;
+	padding: 2px 5px;
+	text-align: left;
+	font-size: 12px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.actions_list .item:hover,
+.actions_list .remove_step:hover{
+	background-color: var(--background-color-hover);
+}
+.actions_list .item.active{
+	background-color: var(--background-color-active);
+	color: var(--text-color-active);
+}
+.actions_list ol{
+	margin: 2px 0 4px 0;
+	padding: 0;
+	list-style: none;
+	counter-reset: step;
+}
+.actions_list li{
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 0 0 0 10px;
+	counter-increment: step;
+}
+.actions_list li:before{
+	content: counter(step) '.';
+	color: var(--text-color-muted);
+}
+.actions_list .step_name{
+	flex: 1 1 0;
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.actions_list .remove_step{
+	flex: none;
+	width: 20px;
+	min-width: 0;
+	height: 20px;
+	padding: 0;
+}
+.actions_list .remove_step:before{
+	content: '';
+	display: block;
+	width: 12px;
+	height: 12px;
+	margin: 0 auto;
+	background-color: currentColor;
+	-webkit-mask: url(images/icons/trash.svg) no-repeat center / contain;
+	mask: url(images/icons/trash.svg) no-repeat center / contain;
+}
+.actions_toolbar button:disabled,
+.actions_list button:disabled{
+	opacity: 0.4;
+	pointer-events: none;
+}
+.actions_toolbar .action_record{ --icon: url(images/icons/record.svg); }
+.layers_toolbar .action_record[aria-pressed="true"]{
+	--icon: url(images/icons/stop.svg);
+	background: none;
+	color: var(--text-color-red);
+}
+.actions_toolbar .action_play{ --icon: url(images/icons/play.svg); }
+.actions_toolbar .action_rename{ --icon: url(images/icons/rename.svg); }
+.actions_toolbar .action_import{ --icon: url(images/icons/import.svg); }
+.actions_toolbar .action_export{ --icon: url(images/icons/export.svg); }
+.actions_toolbar .action_delete{ --icon: url(images/icons/trash.svg); }
+.actions_toolbar .action_delete:hover{
+	color: var(--text-color-red);
+}
+/* covers everything while action is playing */
+.actions_blocker{
+	position: fixed;
+	inset: 0;
+	z-index: 400;
+	cursor: progress;
+}
+/* hidden miniPaint of File > Batch Process */
+.batch_window{
+	position: fixed;
+	top: 0;
+	left: 0;
+	width: 0;
+	height: 0;
+	overflow: hidden;
+	visibility: hidden;
+}
+.batch_window iframe{
+	width: 1280px;
+	height: 800px;
+	border: 0;
+}
+
 /* RTL (html[dir=rtl], set by tools/translate.js): text flows right-to-left,
    spatial layout (toolbar, canvas, panel positions, sliders) stays left-to-right. */
 html[dir="rtl"] .wrapper,
@@ -1814,6 +1966,14 @@ html[dir="rtl"] .block h2.toggle:before{
 	}
 	.history_list{
 		height: 150px;
+	}
+	.actions_list .item{
+		padding-top: 8px;
+		padding-bottom: 8px;
+	}
+	.actions_list .remove_step{
+		width: 36px;
+		height: 36px;
 	}
 
 	/* layers */

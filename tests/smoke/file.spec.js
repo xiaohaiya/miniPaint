@@ -296,7 +296,7 @@ test('file changed or deleted by other program, no permission, failed write', as
 	expect((await page.evaluate(() => window.__info('photo.png'))).color).toEqual(RED);
 
 	await flip(page);
-	const errors = page.locator('.ajs-message.ajs-error');
+	const errors = page.locator('.notification_error');
 	await page.evaluate(() => {
 		var handle = window.DocumentFile.file.handle;
 		handle.queryPermission = async () => 'prompt';
@@ -546,7 +546,7 @@ test('wrong files show error and do not change document', async ({ page }) => {
 			await window.__write(name, new Blob(['<b>wrong</b>']));
 			await window.__open(name);
 		}, name);
-		await expect(page.locator('.ajs-message.ajs-error').last()).toContainText(text);
+		await expect(page.locator('.notification_error').last()).toContainText(text);
 	}
 	expect((await h.wait_idle(page)).document).toEqual(before.document);
 	expect(await title(page)).toBe('photo.png - miniPaint');
@@ -560,7 +560,7 @@ test('PSD with parts that were not opened exactly asks before overwriting', asyn
 	const pixels = { width: 40, height: 30, data: new Uint8ClampedArray(40 * 30 * 4).fill(255) };
 	const bytes = Buffer.from(writePsdUint8Array({ width: 40, height: 30, children: [
 		{ name: 'One', left: 0, top: 0, imageData: pixels },
-		{ name: 'Fill', vectorFill: { type: 'solid', colorStops: [], opacityStops: [], name: 'x', style: 'linear' } },
+		{ name: 'Fill', vectorFill: { type: 'pattern', name: 'x', id: 'missing' } },
 	] }));
 	const report = await setup(page);
 	const open = (name) => page.evaluate(async ({ name, data }) => {
@@ -570,7 +570,7 @@ test('PSD with parts that were not opened exactly asks before overwriting', asyn
 	await open('work.psd');
 	await h.wait_idle(page);
 	await page.keyboard.press('Control+s');
-	await expect(popup(page)).toContainText('gradient and pattern fill layers');
+	await expect(popup(page)).toContainText('pattern fill layers');
 	await ok(page);
 	await expect(popup(page)).toHaveCount(0);
 	await expect.poll(() => page.evaluate(() => window.DocumentFile.saving)).toBe(false);
